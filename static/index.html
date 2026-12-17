@@ -144,6 +144,18 @@
     <label>Рабочая папка для файлов и команд <input name="workspace"></label>
     <label class="check"><input name="allow_outside_workspace" type="checkbox"> Разрешить файлы вне рабочей папки</label>
     <label>SearXNG URL (необязательно, вместо DuckDuckGo) <input name="searxng_url" placeholder="http://localhost:8080"></label>
+    <div class="src-block">
+      <div class="src-title">Анонимность <span class="mtag">прокси</span></div>
+      <p class="hint">Поиск, открытие сайтов и подборка моделей пойдут через прокси: сайты и поисковики увидят его IP, а не ваш. Если прокси не отвечает, запрос не уйдёт напрямую. Самый анонимный вариант — Tor: запустите Tor Browser и нажмите «Tor Browser».</p>
+      <label>Прокси <input name="proxy" id="proxyInput" placeholder="socks5://127.0.0.1:9150  или  http://user:pass@host:port"></label>
+      <div class="row-btns">
+        <button type="button" class="ghost small" data-proxy="socks5://127.0.0.1:9150">Tor Browser</button>
+        <button type="button" class="ghost small" data-proxy="socks5://127.0.0.1:9050">Tor</button>
+        <button type="button" class="small" id="proxyCheck">Проверить</button>
+        <span id="proxyResult" class="hint"></span>
+      </div>
+      <p class="hint">Не через прокси: скачивание моделей (его делает сама Ollama), модели по API и MCP-серверы.</p>
+    </div>
     <p class="hint">⚠ run_command даёт модели выполнять любые команды на компьютере. Включайте осознанно.</p>
   </section>
 
@@ -187,7 +199,7 @@
     <button type="button" class="primary c-ok">OK</button>
   </div>
 </dialog>
-<div id="toasts"></div>
+<div id="toasts" popover="manual"></div>
 
 <script src="/static/markdown.js"></script>
 <script src="/static/i18n.js"></script>

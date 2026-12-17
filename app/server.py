@@ -75,6 +75,21 @@ async def models():
     return {"models": out, "error": "; ".join(errors) if errors and not out else ""}
 
 
+@app.post("/api/proxy/check")
+async def proxy_check(req: Request):
+    """Which IP do websites see? Asks check.torproject.org through the proxy typed in the field."""
+    from .builtin_tools import web_client
+    b = await req.json()
+    s = {**load_settings(), "proxy": b.get("proxy", "")}
+    try:
+        async with web_client(s, 25) as c:
+            r = await c.get("https://check.torproject.org/api/ip")
+            d = r.json()
+        return {"ok": True, "ip": d.get("IP"), "tor": bool(d.get("IsTor")), "proxied": bool(s["proxy"].strip())}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
+
+
 @app.get("/api/catalog")
 async def get_catalog(force: bool = False):
     installed = []

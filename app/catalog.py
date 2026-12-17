@@ -118,7 +118,10 @@ async def _search(c, term):
 
 async def build():
     hw = hardware()
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Orin"}) as c:
+    from .builtin_tools import proxy_of
+    from .config import load_settings
+    proxy = proxy_of(load_settings())
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Orin"}, proxy=proxy, trust_env=not proxy) as c:
         results = await asyncio.gather(*[_search(c, t) for t in SEARCHES], return_exceptions=True)
         cands, now = {}, datetime.now(timezone.utc)
         for res in results:

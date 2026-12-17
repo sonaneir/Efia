@@ -30,8 +30,25 @@ def free_port(start=8765):
     raise RuntimeError("нет свободного порта")
 
 
-def _hwnd(title="Orin"):
-    """Top-level window of THIS process with the given title (Windows only)."""
+def _is_python(pid):
+    """Another Orin is a python(w).exe process: don't mistake a browser tab titled "Orin" for it."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    k.OpenProcess.restype = ctypes.c_void_p
+    hp = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not hp:
+        return False
+    try:
+        buf, n = ctypes.create_unicode_buffer(520), wintypes.DWORD(520)
+        ok = k.QueryFullProcessImageNameW(ctypes.c_void_p(hp), 0, buf, ctypes.byref(n))
+        return bool(ok) and os.path.basename(buf.value).lower().startswith("python")
+    finally:
+        k.CloseHandle(ctypes.c_void_p(hp))
+
+
+def _hwnd(title="Orin", visible=True, other=False):
+    """Top-level window with the given title (Windows only): of THIS process, or of another one."""
     import ctypes
     from ctypes import wintypes
     u, pid, found = ctypes.windll.user32, os.getpid(), []
@@ -40,7 +57,8 @@ def _hwnd(title="Orin"):
     def cb(h, _):
         p = wintypes.DWORD()
         u.GetWindowThreadProcessId(h, ctypes.byref(p))
-        if p.value == pid and u.IsWindowVisible(h):
+        if (p.value != pid if other else p.value == pid) and (u.IsWindowVisible(h) or not visible) \
+                and (not other or _is_python(p.value)):
             buf = ctypes.create_unicode_buffer(256)
             u.GetWindowTextW(h, buf, 256)
             if buf.value == title:
@@ -56,20 +74,121 @@ def _hwnd(title="Orin"):
 _EDGES = {"l": 1, "r": 2, "t": 3, "tl": 4, "tr": 5, "b": 6, "bl": 7, "br": 8}
 
 
+_STATE = {"max": False, "normal": None, "hwnd": None}  # our own maximize state (see WindowApi.maximize)
+WIN_FILE = os.path.join(os.environ.get("LOCALMIND_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"), "window.json")
+
+
+def _rect(h):
+    import ctypes
+    from ctypes import wintypes
+    r = wintypes.RECT()
+    ctypes.windll.user32.GetWindowRect(h, ctypes.byref(r))
+    return [r.left, r.top, r.right, r.bottom]
+
+
+def _normal_rect(h):
+    """Where the window is when not minimized (Windows minimizes it while closing)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class WP(ctypes.Structure):
+        _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                    ("ptMin", wintypes.POINT), ("ptMax", wintypes.POINT), ("rc", wintypes.RECT)]
+    wp = WP(); wp.length = ctypes.sizeof(WP)
+    if not ctypes.windll.user32.GetWindowPlacement(ctypes.c_void_p(h), ctypes.byref(wp)):
+        return _rect(h)
+    return [wp.rc.left, wp.rc.top, wp.rc.right, wp.rc.bottom]
+
+
+def _work_area(h=None, rect=None):
+    """Work area (screen minus taskbar) of the monitor the window / rect is on."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+    u = ctypes.windll.user32
+    u.MonitorFromWindow.restype = u.MonitorFromRect.restype = ctypes.c_void_p
+    if h:
+        mon = u.MonitorFromWindow(h, 2)  # MONITOR_DEFAULTTONEAREST
+    else:
+        r = wintypes.RECT(*rect)
+        mon = u.MonitorFromRect(ctypes.byref(r), 2)
+    mi = MI(); mi.cbSize = ctypes.sizeof(MI)
+    u.GetMonitorInfoW(ctypes.c_void_p(mon), ctypes.byref(mi))
+    w = mi.rcWork
+    return [w.left, w.top, w.right, w.bottom]
+
+
+def _place(h, r):
+    import ctypes
+    ctypes.windll.user32.SetWindowPos(h, None, r[0], r[1], r[2] - r[0], r[3] - r[1], 0x0004 | 0x0010)
+
+
+def _save_geometry(*_):
+    # no window lookups here: this runs while the GUI thread waits for us, and asking the window
+    # for its title would deadlock. GetWindowRect sends no messages.
+    h = _STATE["hwnd"]
+    if not h:
+        return
+    try:
+        import json
+        normal = _STATE["normal"] if _STATE["max"] else _normal_rect(h)
+        if normal and normal[2] - normal[0] >= 400 and normal[0] > -30000:
+            with open(WIN_FILE, "w", encoding="utf-8") as f:
+                json.dump({"rect": normal, "max": _STATE["max"]}, f)
+    except Exception as e:
+        print(f"window save: {e}")
+
+
+def _restore_geometry(h):
+    """Put the (still hidden) window where it was last time, but fully on a screen."""
+    import json
+    try:
+        with open(WIN_FILE, encoding="utf-8") as f:
+            g = json.load(f)
+    except Exception:
+        g = None
+    if g and len(g.get("rect", [])) == 4 and g["rect"][2] - g["rect"][0] >= 400 and g["rect"][0] > -30000:
+        r = g["rect"]
+    else:
+        r = _rect(h)
+    wa = _work_area(rect=r)
+    w = min(r[2] - r[0], wa[2] - wa[0]); hh = min(r[3] - r[1], wa[3] - wa[1])
+    left = min(max(r[0], wa[0]), wa[2] - w); top = min(max(r[1], wa[1]), wa[3] - hh)
+    if not g:  # first start: centered on the screen
+        left = wa[0] + (wa[2] - wa[0] - w) // 2; top = wa[1] + (wa[3] - wa[1] - hh) // 2
+    _place(h, [left, top, left + w, top + hh])
+    return bool(g and g.get("max"))
+
+
 class WindowApi:
-    """Called from the page (window.pywebview.api.*): traffic lights + edge resizing."""
+    """Called from the page (window.pywebview.api.*): window buttons + edge resizing."""
     _win = None
-    _max = False
 
     def close(self):
+        _save_geometry()
         self._win.destroy()
 
     def minimize(self):
         self._win.minimize()
 
     def maximize(self):
-        self._win.restore() if self._max else self._win.maximize()
-        self._max = not self._max
+        """A frameless window maximized by Windows covers the taskbar, so fill the work area ourselves."""
+        h = _STATE["hwnd"] or _hwnd()
+        if not h or sys.platform != "win32":
+            return
+        if _STATE["max"]:
+            _place(h, _STATE["normal"] or _rect(h))
+            _STATE["max"] = False
+        else:
+            _STATE["normal"] = _rect(h)
+            _place(h, _work_area(h))
+            _STATE["max"] = True
+        self._win.evaluate_js(f"document.body.classList.toggle('maxed', {str(_STATE['max']).lower()})")
+
+    def is_maximized(self):
+        return _STATE["max"]
 
     def resize(self, edge, x=None, y=None):
         """Start resizing from a window edge. Windows ignores SC_SIZE for borderless windows,
@@ -84,8 +203,8 @@ def _drag_resize(edge, x=None, y=None):
     import ctypes
     from ctypes import wintypes
     u = ctypes.windll.user32
-    h = _hwnd()
-    if not h or u.IsZoomed(h):
+    h = _STATE["hwnd"] or _hwnd()
+    if not h or u.IsZoomed(h) or _STATE["max"]:
         return
     r0, p0, p = wintypes.RECT(), wintypes.POINT(), wintypes.POINT()
     u.GetWindowRect(h, ctypes.byref(r0))
@@ -125,7 +244,7 @@ def style_window(title):
         ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.ico")
         hwnd = None
         for _ in range(100):
-            hwnd = _hwnd(title)
+            hwnd = _hwnd(title, visible=False)
             if hwnd:
                 break
             time.sleep(0.05)
@@ -157,7 +276,31 @@ def _theme_bg():
 APP_ID = "Orin.Desktop"  # keep in sync with install_shortcuts.ps1
 
 
+def _single_instance():
+    """True if we are the only Orin window. Otherwise bring the running one to the front."""
+    if sys.platform != "win32" or "--server" in sys.argv or "--browser" in sys.argv:
+        return True
+    import ctypes
+    k = ctypes.windll.kernel32
+    k.CreateMutexW.restype = ctypes.c_void_p
+    _single_instance.mutex = k.CreateMutexW(None, False, "Local\\Orin.Desktop.single")
+    if k.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
+        return True
+    for _ in range(40):  # the other one may still be starting
+        h = _hwnd(other=True)
+        if h:
+            u = ctypes.windll.user32
+            if u.IsIconic(h):
+                u.ShowWindow(h, 9)  # SW_RESTORE
+            u.SetForegroundWindow(h)
+            break
+        time.sleep(0.25)
+    return False
+
+
 def main():
+    if not _single_instance():
+        return
     port = int(os.environ.get("LOCALMIND_PORT") or free_port())
     url = f"http://127.0.0.1:{port}"
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
@@ -186,10 +329,34 @@ def main():
         try:
             import webview
             api = WindowApi()
-            win = webview.create_window("Orin", url, width=1280, height=840, min_size=(820, 560),
+            win = webview.create_window("Orin", url, width=1280, height=840, min_size=(820, 560), hidden=True,
                                         background_color=_theme_bg(), frameless=True, easy_drag=False, js_api=api)
             api._win = win
-            win.events.shown += lambda: style_window("Orin")
+
+            def on_loaded():
+                # the window stays hidden until the page is drawn: no empty frame, no jump into place
+                if getattr(on_loaded, "done", False):
+                    return
+                on_loaded.done = True
+                maxed = False
+                if sys.platform == "win32":
+                    h = None
+                    for _ in range(100):
+                        h = _hwnd(visible=False)
+                        if h:
+                            break
+                        time.sleep(0.03)
+                    if h:
+                        _STATE["hwnd"] = h
+                        maxed = _restore_geometry(h)
+                    style_window("Orin")
+                time.sleep(0.15)  # let WebView2 paint the first frame
+                win.show()
+                if maxed:
+                    api.maximize()
+
+            win.events.loaded += on_loaded
+            win.events.closing += _save_geometry
             webview.start()
             server.should_exit = True
             t.join(5)

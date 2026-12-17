@@ -15,6 +15,32 @@ from .config import SKILLS
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
+PROXY_DOWN = ("ОШИБКА: прокси недоступен ({e}). Запрос не отправлен напрямую, чтобы не раскрыть ваш IP. "
+              "Проверьте прокси в Настройки → Инструменты или выключите его.")
+
+
+def proxy_of(s):
+    """Normalized proxy URL from settings, or None. socks5h:// and socks5:// both resolve DNS on the proxy side."""
+    p = (s.get("proxy") or "").strip()
+    if not p:
+        return None
+    if "://" not in p:
+        p = "http://" + p
+    return p.replace("socks5h://", "socks5://", 1)
+
+
+def web_client(s, timeout=20):
+    """HTTP client for everything that leaves the computer for the open web.
+    With a proxy: all traffic (and DNS, for SOCKS) goes through it, system proxy env is ignored,
+    no cookies are kept between calls, headers look like an ordinary browser."""
+    proxy = proxy_of(s)
+    headers = {"User-Agent": UA}
+    if proxy:
+        headers |= {"Accept-Language": "en-US,en;q=0.9", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8", "DNT": "1"}
+    return httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=headers, proxy=proxy,
+                             trust_env=not proxy)
+
+
 def _fn(name, desc, props, required=()):
     return {"type": "function", "function": {
         "name": name, "description": desc,
@@ -84,29 +110,38 @@ async def _bing(c, query, n):
 
 async def web_search(s, query, max_results=8):
     max_results = int(max_results or 8)
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": UA}) as c:
+    async with web_client(s, 20) as c:
         if s.get("searxng_url"):
             r = await c.get(s["searxng_url"].rstrip("/") + "/search", params={"q": query, "format": "json"})
             r.raise_for_status()
             res = r.json().get("results", [])[:max_results]
             items = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in res]
         else:
-            items = []
+            items, err = [], None
             for engine in (_duckduckgo, _bing):  # DDG often answers bots with a captcha -> fall back
                 try:
                     items = await engine(c, query, max_results)
+                except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as e:
+                    items, err = [], e
                 except Exception:
                     items = []
                 if items:
                     break
+            if not items and err is not None and proxy_of(s):
+                return PROXY_DOWN.format(e=type(err).__name__)
     if not items:
         return "Ничего не найдено."
     return "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
 
 
 async def fetch_url(s, url):
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": UA}) as c:
-        r = await c.get(url)
+    try:
+        async with web_client(s, 30) as c:
+            r = await c.get(url)
+    except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as e:
+        if proxy_of(s):
+            return PROXY_DOWN.format(e=type(e).__name__)
+        raise
     ctype = r.headers.get("content-type", "")
     head = f"URL: {r.url}\nHTTP {r.status_code}\n\n"
     if "html" not in ctype:

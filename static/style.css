@@ -116,6 +116,10 @@ header { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0
 .model-btn.open .chev { transform: rotate(180deg); }
 .model-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
 .model-dot.off { background: var(--text3); }
+.model-btn.loading .model-dot { background: var(--text3); animation: pulse 1.2s ease-in-out infinite; }
+.model-btn.loading #modelBtnName { color: var(--text3); font-weight: 400; }
+@keyframes pulse { 50% { opacity: .25; } }
+body.maxed .grips { display: none; }
 .model-menu { position: absolute; top: 34px; left: 0; z-index: 50; width: 340px; padding: 5px;
   background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg);
   animation: menuIn .12s ease-out; }
@@ -201,8 +205,9 @@ details > summary::-webkit-details-marker { display: none; }
 details > summary:hover { color: var(--text); }
 .steps > summary { width: fit-content; max-width: 100%; padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; }
 .steps > summary:hover { background: var(--hover); }
-.steps > summary::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--text3); flex: none; box-sizing: border-box; }
-.steps.running > summary::before { border-top-color: var(--text); animation: spin .8s linear infinite; }
+.steps > summary::before { content: ""; width: 12px; height: 12px; flex: none; background: var(--text3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.steps.running > summary::before { -webkit-mask: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 details > summary::after { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); opacity: .6; flex: none; transition: transform .15s; margin-left: 2px; }
 details[open] > summary::after { transform: rotate(45deg); }
@@ -213,7 +218,7 @@ details.tool > summary { padding: 4px 0; }
 .tool b { font-family: var(--font); font-weight: 500; font-size: 12.5px; color: var(--text); flex: none; }
 .tool .brief { color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tool .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
-.tool.running .dot { background: var(--warn); animation: blink 1s steps(2) infinite; }
+.tool.running .dot { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
 .tool.failed .dot { background: var(--err); }
 .tool .label { color: var(--text3); font-size: 11px; font-weight: 500; padding: 6px 0 3px; }
 .tool pre { margin: 0 0 6px; background: var(--code); border: 1px solid var(--line); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow-y: auto; font-size: 11.5px; font-family: var(--mono); }
@@ -370,7 +375,8 @@ dialog.mini .row.end { border-top: 0; padding-top: 0; margin-top: 18px; }
 dialog.mini .c-ok { background: var(--err); border-color: var(--err); color: #fff; }
 dialog.mini .c-ok:hover { opacity: .9; background: var(--err); }
 
-#toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 100; align-items: flex-end; }
+#toasts { position: fixed; inset: auto 20px 20px auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; display: flex; flex-direction: column; gap: 8px; z-index: 100; align-items: flex-end; }
+#toasts:popover-open { display: flex; }
 .toast { background: var(--raised); color: var(--text); border: 1px solid var(--line); padding: 9px 14px; border-radius: 8px; font-size: 13px; box-shadow: var(--shadow-md); animation: pop .16s ease-out; transition: opacity .25s, transform .25s; }
 .toast.err { border-color: color-mix(in srgb, var(--err) 40%, transparent); color: var(--err); }
 .toast.out { opacity: 0; transform: translateY(4px); }
@@ -378,3 +384,8 @@ dialog.mini .c-ok:hover { opacity: .9; background: var(--err); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 5px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+.row-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#proxyResult.ok { color: var(--ok, #3fb950); font-size: 12.5px; }
+#proxyResult.err { color: var(--err); font-size: 12.5px; }
+.qtool.anon { cursor: default; color: var(--ok, #3fb950); }

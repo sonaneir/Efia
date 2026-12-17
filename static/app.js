@@ -138,7 +138,11 @@ function uiConfirm(title, text = "", okLabel = "OK") {
 }
 function toast(text, kind = "") {
   const t = document.createElement("div"); t.className = `toast ${kind}`; t.textContent = text;
-  $("#toasts").append(t);
+  const box = $("#toasts");
+  box.append(t);
+  // the top layer: above an open settings/confirm dialog (re-shown so it lands above the newest dialog)
+  try { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); } catch {}
+  setTimeout(() => { if (!box.children.length) try { box.hidePopover(); } catch {} }, 3700);
   setTimeout(() => t.classList.add("out"), 3200); setTimeout(() => t.remove(), 3600);
 }
 function userEl(m) {
@@ -415,8 +419,19 @@ function renderAttachments() {
 $("#attachments").onclick = e => { if (e.target.dataset.i) { pendingImages.splice(+e.target.dataset.i, 1); renderAttachments(); } };
 
 // ------------------------------------------------------------------ models
+let modelRetry = 0;
 async function loadModels() {
-  const { models, error } = await api("/api/models");
+  let models = [], error = "";
+  try { ({ models, error } = await api("/api/models")); } catch (e) { error = e.message; }
+  // Ollama often starts a few seconds after Windows/Orin: keep trying for a minute instead of showing "no models"
+  if ((error || !models.length) && modelRetry < 20) {
+    modelRetry++;
+    $("#modelBtn").classList.add("loading"); $("#modelBtnName").textContent = "Загрузка моделей…";
+    setTimeout(loadModels, 3000);
+    return;
+  }
+  modelRetry = models.length ? 0 : modelRetry;
+  $("#modelBtn").classList.remove("loading");
   const sel = $("#modelSelect"), prev = sel.value, ids = models.map(m => m.id);
   for (const m of models) modelInfo[m.id] = m;
   sel.innerHTML = models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}</option>`).join("") || `<option value="">— нет моделей —</option>`;
@@ -506,7 +521,7 @@ function renderToolBadges() {
     const on = (group || [k]).some(x => t[x]);
     return `<button type="button" class="qtool ${on ? "on" : ""}" data-k="${k}" title="${on ? "Модель использует сама, когда нужно. Нажмите, чтобы выключить" : "Выключено. Нажмите, чтобы включить"}">
       <svg viewBox="0 0 24 24">${icon}</svg>${label}</button>`;
-  }).join("");
+  }).join("") + (settings.proxy ? `<span class="qtool on anon" title="Интернет-запросы идут через прокси: ${escapeHtml(settings.proxy)}"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg>Через прокси</span>` : "");
 }
 $("#toolBadges").onclick = async e => {
   const b = e.target.closest(".qtool"); if (!b) return;
@@ -516,6 +531,14 @@ $("#toolBadges").onclick = async e => {
   const tools = Object.fromEntries(keys.map(k => [k, on]));
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ tools }) });
   renderToolBadges();
+};
+document.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => { $("#proxyInput").value = b.dataset.proxy; $("#proxyResult").textContent = ""; });
+$("#proxyCheck").onclick = async () => {
+  const out = $("#proxyResult"); out.className = "hint"; out.textContent = "Проверяю…";
+  const d = await api("/api/proxy/check", { method: "POST", body: JSON.stringify({ proxy: $("#proxyInput").value }) });
+  if (!d.ok) { out.className = "err"; out.textContent = d.proxied === false ? d.error : "Прокси не отвечает: " + d.error; return; }
+  out.className = d.proxied ? "ok" : "hint";
+  out.textContent = (d.proxied ? "Сайты видят IP: " : "Без прокси сайты видят ваш IP: ") + d.ip + (d.tor ? " · через Tor ✓" : "");
 };
 function renderToolBadgesOld() {
   const on = Object.entries(settings.tools || {}).filter(([, v]) => v).map(([k]) => k);
