@@ -93,6 +93,12 @@ async def run_turn(chat, s, emit, cancel):
                     emit({"type": "text", "text": val})
                 elif kind == "thinking":
                     pass  # reasoning is neither shown nor stored
+                elif kind == "usage":
+                    # how full the context window is: everything sent + the reply = next request's size
+                    local = not s["model"].startswith(providers.API_PREFIX)
+                    chat["usage"] = {"tokens": val["prompt"] + val["completion"],
+                                     "ctx": int(s["num_ctx"]) if local else None}
+                    emit({"type": "usage", **chat["usage"]})
                 elif kind == "tool_calls":
                     a["tool_calls"].extend(val)
         except Exception as e:

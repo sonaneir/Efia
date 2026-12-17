@@ -13,30 +13,71 @@ const TOOL_LABELS = {
 };
 
 // ------------------------------------------------------------------ chats list
+const PIN_ICON = '<svg class="pin" viewBox="0 0 16 16" width="12" height="12"><path d="M9.5 2.5l4 4-2 1-2.5 2.5.5 3-1.5 1.5-3-3L2.5 14 2 13.5l2.5-2.5-3-3L3 6.5l3 .5L8.5 4.5z" fill="currentColor"/></svg>';
+let chatCache = [];
 async function loadChats() {
-  const chats = await api("/api/chats");
-  $("#chatList").innerHTML = chats.map(c => `
+  chatCache = await api("/api/chats");
+  const row = c => `
     <div class="chat-item ${c.id === currentId ? "active" : ""}" data-id="${c.id}">
-      <span>${escapeHtml(c.title || "Без названия")}</span><button class="del" title="Удалить">×</button>
-    </div>`).join("");
+      ${c.pinned ? PIN_ICON : ""}<span class="ct">${escapeHtml(c.title || "Без названия")}</span>
+      <button class="more" title="Ещё">⋯</button>
+    </div>`;
+  const pinned = chatCache.filter(c => c.pinned), rest = chatCache.filter(c => !c.pinned);
+  $("#chatList").innerHTML = (pinned.length ? `<div class="side-label">Закреплённые</div>${pinned.map(row).join("")}` : "") +
+    `<div class="side-label">Чаты</div>${rest.map(row).join("")}`;
 }
-$("#chatList").addEventListener("click", async e => {
-  const item = e.target.closest(".chat-item"); if (!item) return;
-  if (e.target.classList.contains("del")) {
-    if (!(await uiConfirm("Удалить чат?", "История этого чата исчезнет навсегда.", "Удалить"))) return;
-    await api(`/api/chats/${item.dataset.id}`, { method: "DELETE" });
-    if (item.dataset.id === currentId) { currentId = null; renderChat({ messages: [] }); }
-    return loadChats();
+let menuChat = null;
+function closeChatMenu() { $("#chatMenu").hidden = true; document.querySelector(".chat-item.menu-open")?.classList.remove("menu-open"); menuChat = null; }
+$("#chatList").addEventListener("click", e => {
+  const item = e.target.closest(".chat-item"); if (!item || item.classList.contains("editing")) return;
+  if (e.target.closest(".more")) {
+    e.stopPropagation();
+    if (menuChat === item.dataset.id) return closeChatMenu();
+    closeChatMenu(); menuChat = item.dataset.id; item.classList.add("menu-open");
+    const c = chatCache.find(x => x.id === menuChat), m = $("#chatMenu"), r = e.target.getBoundingClientRect();
+    m.querySelector('[data-cm=pin]').textContent = c?.pinned ? "Открепить" : "Закрепить";
+    m.style.top = r.bottom + 4 + "px"; m.style.left = Math.max(8, r.right - 170) + "px"; m.hidden = false;
+    return;
   }
   openChat(item.dataset.id);
 });
-$("#newChat").onclick = () => { currentId = null; renderChat({ messages: [] }); selectDefaultModel(); loadChats(); $("#input").focus(); };
+$("#chatList").addEventListener("dblclick", e => { const item = e.target.closest(".chat-item"); if (item) renameChat(item.dataset.id); });
+document.addEventListener("click", e => { if (!e.target.closest("#chatMenu")) closeChatMenu(); });
+$("#chatMenu").onclick = async e => {
+  const b = e.target.closest("[data-cm]"); if (!b || !menuChat) return;
+  const id = menuChat, c = chatCache.find(x => x.id === id); closeChatMenu();
+  if (b.dataset.cm === "pin") { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ pinned: !c?.pinned }) }); loadChats(); }
+  if (b.dataset.cm === "rename") renameChat(id);
+  if (b.dataset.cm === "delete") {
+    if (!(await uiConfirm("Удалить чат?", "История этого чата исчезнет навсегда.", "Удалить"))) return;
+    await api(`/api/chats/${id}`, { method: "DELETE" });
+    if (id === currentId) { currentId = null; renderChat({ messages: [] }); }
+    loadChats();
+  }
+};
+function renameChat(id) {
+  const item = document.querySelector(`.chat-item[data-id="${id}"]`); if (!item) return;
+  const span = item.querySelector(".ct"), old = span.textContent;
+  item.classList.add("editing");
+  const inp = document.createElement("input"); inp.className = "chat-rename"; inp.value = old; span.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = async save => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (save && v && v !== old) await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title: v }) });
+    loadChats();
+  };
+  inp.onkeydown = ev => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+}
+$("#newChat").onclick = () => { if (streaming) return; currentId = null; renderCtx(null); renderChat({ messages: [] }); selectDefaultModel(); loadChats(); $("#input").focus(); };
 
 async function openChat(id) {
   if (streaming) return;
   currentId = id;
   const chat = await api(`/api/chats/${id}`);
-  renderChat(chat);
+  renderChat(chat); renderCtx(chat.usage);
   if (chat.model && [...$("#modelSelect").options].some(o => o.value === chat.model)) $("#modelSelect").value = chat.model;
   loadChats();
 }
@@ -57,6 +98,7 @@ function renderChat(chat) {
         cards[tc.id] = addToolCard(block, tc.function.name, args);
       }
       if (m.content) { const t = textEl(block); t.dataset.raw = m.content; t.innerHTML = renderMarkdown(m.content); }
+      if (m.meta) addActions(block, m.meta);
     } else if (m.role === "tool" && cards[m.tool_call_id]) finishToolCard(cards[m.tool_call_id], m.content);
   }
   scrollDown(true);
@@ -74,7 +116,7 @@ const emptyEl = () => {
       <button class="card ${x.cls}" data-i="${i}"><span class="card-icon">${x.icon}</span>
         <span class="card-title">${x.title}</span><span class="card-text">${escapeHtml(x.text)}</span></button>`).join("")}</div>`;
   d.querySelectorAll(".card").forEach(b => b.onclick = () => {
-    $("#input").value = SUGGESTIONS[+b.dataset.i].text; autosize(); $("#input").focus();
+    $("#input").value = t(SUGGESTIONS[+b.dataset.i].text); autosize(); $("#input").focus();
   });
   return d;
 };
@@ -111,8 +153,10 @@ function newAssistantBlock() {
   $("#messages").append(d); return d;
 }
 // thinking + tool calls between two chunks of text are grouped into one collapsible "steps" box
+// last real content in an answer (the live status line doesn't count)
+const lastContent = block => [...block.children].reverse().find(c => !c.classList.contains("live"));
 function stepsEl(block, open) {
-  let g = block.lastElementChild;
+  let g = lastContent(block);
   if (!g || !g.classList.contains("steps")) {
     g = document.createElement("details"); g.className = "steps"; g.open = !!open;
     g.innerHTML = `<summary><span class="steps-title">Инструменты</span></summary><div class="steps-body"></div>`;
@@ -123,7 +167,7 @@ function stepsEl(block, open) {
 function updateSteps(g) {
   const n = g.querySelectorAll(".tool").length;
   const names = [...new Set([...g.querySelectorAll(".tool")].map(t => t.classList.contains("skill-step")
-    ? "скилл " + t.querySelector(".brief").textContent : t.querySelector("b").textContent.toLowerCase()))];
+    ? "скилл " + t.querySelector(".brief").textContent : (LANG === "de" ? t.querySelector("b").textContent : t.querySelector("b").textContent.toLowerCase())))];
   g.querySelector(".steps-title").textContent = n
     ? `${n} ${n === 1 ? "шаг" : n < 5 ? "шага" : "шагов"} · ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`
     : "Инструменты";
@@ -157,7 +201,7 @@ function finishToolCard(card, result) {
   updateSteps(card.closest(".steps"));
 }
 function textEl(block) {
-  let t = block.lastElementChild;
+  let t = lastContent(block);
   if (!t || !t.classList.contains("text")) { t = document.createElement("div"); t.className = "text md"; t.dataset.raw = ""; block.append(t); }
   return t;
 }
@@ -173,23 +217,25 @@ $("#messages").addEventListener("click", e => {
 });
 
 // ------------------------------------------------------------------ sending
-async function send(content, regenerate = false) {
+async function send(content, regenerate = false, opts = {}) {
   if (streaming) return;
   const model = $("#modelSelect").value;
   if (!model) { toast("Выберите модель или проверьте адрес сервера в настройках", "err"); return; }
   if (!currentId) { currentId = (await api("/api/chats", { method: "POST" })).id; }
-  const images = pendingImages; pendingImages = []; renderAttachments();
+  const images = opts.images || [];
   if (!regenerate) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
   setStreaming(true);
 
+  let seconds = null;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
   block.classList.add("pending");
+  const live = liveStatus(block);
   const flush = () => { if (text) text.innerHTML = renderMarkdown(text.dataset.raw); renderTimer = null; scrollDown(); };
 
   try {
     const r = await fetch(`/api/chats/${currentId}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, images, model, regenerate, skills: pickedSkills.splice(0) }),
+      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [] }),
     });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader(), dec = new TextDecoder();
@@ -203,7 +249,8 @@ async function send(content, regenerate = false) {
         const line = buf.slice(0, idx); buf = buf.slice(idx + 2);
         if (!line.startsWith("data:")) continue;
         const ev = JSON.parse(line.slice(5));
-        block.classList.remove("pending");
+        if (ev.type !== "status") block.classList.remove("pending");
+        live.on(ev);
         switch (ev.type) {
           case "assistant_start": thinking = null; text = null; break;
           case "thinking":
@@ -222,25 +269,65 @@ async function send(content, regenerate = false) {
           case "error": {
             const e = document.createElement("div"); e.className = "error"; e.textContent = ev.text; block.append(e); break;
           }
-          case "done": break;
+          case "done": seconds = ev.seconds; break;
+          case "usage": renderCtx(ev); break;
         }
       }
     }
   } catch (err) {
     const e = document.createElement("div"); e.className = "error"; e.textContent = String(err.message || err); block.append(e);
   } finally {
+    live.stop();
     if (renderTimer) clearTimeout(renderTimer);
     flush(); block.classList.remove("pending");
     block.querySelectorAll(".tool.running").forEach(c => c.classList.remove("running"));
     block.querySelectorAll(".steps").forEach(g => { updateSteps(g); g.open = false; });
-    addActions(block);
+    addActions(block, { seconds: seconds ?? live.elapsed(), model });
     setStreaming(false);
+    setTimeout(nextFromQueue, 300);
     loadChats();
   }
 }
-function addActions(block) {
+// Claude-style live line while the model works: what it's doing + a running timer
+const fmtSecs = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
+const PHASE = {
+  thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
+  web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
+  read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
+};
+function liveStatus(block) {
+  const el = document.createElement("div"); el.className = "live";
+  el.innerHTML = `<span class="live-spin"></span><span class="live-text"></span><span class="live-time">0 с</span>`;
+  block.append(el);
+  const t0 = performance.now();
+  let phase = "thinking", detail = "";
+  const paint = () => {
+    el.querySelector(".live-text").textContent = (PHASE[phase] || "Работает") + (detail ? ` · ${detail}` : "") + "…";
+    el.querySelector(".live-time").textContent = fmtSecs((performance.now() - t0) / 1000);
+  };
+  const timer = setInterval(paint, 250); paint();
+  return {
+    on(ev) {
+      if (ev.type === "status") phase = ev.phase;
+      else if (ev.type === "tool_start") {
+        phase = PHASE[ev.name] ? ev.name : "thinking";
+        detail = String(ev.args?.query || ev.args?.name || (ev.args?.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] || "").slice(0, 40);
+        if (!PHASE[ev.name]) detail = stepLabel(ev.name);
+      } else if (ev.type === "tool_end") { phase = "thinking"; detail = ""; }
+      else if (ev.type === "assistant_start" && phase !== "loading") { phase = "thinking"; detail = ""; }
+      else if (ev.type === "text") { phase = "writing"; detail = ""; }
+      block.append(el);  // keep it under the latest content
+      paint();
+    },
+    elapsed: () => (performance.now() - t0) / 1000,
+    stop() { clearInterval(timer); el.remove(); },
+  };
+}
+
+function addActions(block, meta = {}) {
   const bar = document.createElement("div"); bar.className = "actions";
-  bar.innerHTML = `<button class="ghost small" data-a="copy">Копировать</button><button class="ghost small" data-a="regen">↻ Заново</button>`;
+  bar.innerHTML = `<button class="ghost small" data-a="copy">Копировать</button><button class="ghost small" data-a="regen">↻ Заново</button>` +
+    (meta.seconds != null ? `<span class="took" title="${escapeHtml(meta.model || "")}">${fmtSecs(meta.seconds)}${meta.model ? " · " + escapeHtml(prettyModel(meta.model).title) : ""}</span>` : "");
   bar.onclick = e => {
     const a = e.target.dataset.a;
     if (a === "copy") navigator.clipboard.writeText([...block.querySelectorAll(".text")].map(t => t.dataset.raw).join("\n\n"));
@@ -250,8 +337,28 @@ function addActions(block) {
 }
 function setStreaming(on) {
   streaming = on;
-  $("#sendBtn").hidden = on; $("#stopBtn").hidden = !on;
-  $("#status").textContent = on ? "генерирует…" : "";
+  $("#stopBtn").hidden = !on;
+  $("#sendBtn").classList.toggle("queue-mode", on);
+  $("#sendBtn").title = on ? "Поставить в очередь" : "Отправить";
+  $("#input").placeholder = on ? "Напишите следующее — отправится, когда модель закончит" : "Спросите что-нибудь…  / — скиллы";
+  $("#status").textContent = "";
+}
+
+// ------------------------------------------------------------------ context window meter
+const fmtK = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n);
+function renderCtx(u) {
+  const m = $("#ctxMeter");
+  if (!u || !u.tokens) { m.hidden = true; return; }
+  m.hidden = false;
+  const pct = u.ctx ? Math.min(100, Math.round(100 * u.tokens / u.ctx)) : null;
+  m.className = pct == null ? "" : pct >= 85 ? "full" : pct >= 60 ? "warn" : "";
+  m.querySelector(".ring").style.strokeDasharray = `${pct ?? 0} 100`;
+  m.querySelector(".ctx-text").textContent = pct == null ? `${fmtK(u.tokens)} ток.` : pct >= 85 ? `${pct}% · начните новый чат` : `${pct}%`;
+  m.title = pct == null
+    ? `Контекст: ${u.tokens.toLocaleString()} токенов`
+    : `Контекст: ${u.tokens.toLocaleString()} из ${u.ctx.toLocaleString()} токенов (${pct}%).\n` +
+      (pct >= 85 ? "Окно почти заполнено: модель начнёт забывать начало разговора. Лучше начать новый чат."
+                 : "Когда шкала заполнится, модель начнёт забывать начало разговора.");
 }
 $("#stopBtn").onclick = () => currentId && api(`/api/chats/${currentId}/stop`, { method: "POST" });
 
@@ -259,9 +366,32 @@ $("#composer").addEventListener("submit", e => {
   e.preventDefault();
   const v = $("#input").value.trim();
   if (!v && !pendingImages.length) return;
+  const item = { content: v, images: pendingImages, skills: pickedSkills.splice(0) };
+  pendingImages = []; renderAttachments(); renderSkillChips();
   $("#input").value = ""; autosize();
-  send(v);
+  if (streaming) { queue.push(item); renderQueue(); return; }  // like Claude: it waits its turn
+  send(item.content, false, item);
 });
+
+// ------------------------------------------------------------------ queue (messages typed while the model answers)
+let queue = [];
+function renderQueue() {
+  $("#queue").innerHTML = queue.map((q, i) => `
+    <div class="q-item"><span class="q-label">В очереди</span><span class="q-text">${escapeHtml(q.content || "(картинка)")}</span>
+      <button type="button" class="ghost small" data-q="now" data-i="${i}" title="Остановить текущий ответ и отправить это">Отправить сейчас</button>
+      <button type="button" class="q-x" data-q="del" data-i="${i}" title="Убрать из очереди">×</button></div>`).join("");
+}
+$("#queue").onclick = e => {
+  const b = e.target.closest("[data-q]"); if (!b) return;
+  const [item] = queue.splice(+b.dataset.i, 1);
+  if (b.dataset.q === "now") { queue.unshift(item); if (currentId) api(`/api/chats/${currentId}/stop`, { method: "POST" }); }
+  renderQueue();
+};
+function nextFromQueue() {
+  if (!queue.length || streaming) return;
+  const item = queue.shift(); renderQueue();
+  send(item.content, false, item);
+}
 $("#input").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
 });
@@ -493,6 +623,7 @@ $("#saveSettings").onclick = async () => {
   dlg.querySelectorAll("[data-tool]").forEach(el => (s.tools[el.dataset.tool] = el.checked));
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify(s) });
   dlg.close(); renderToolBadges(); loadModels(); toast("Настройки сохранены");
+  applyLangSetting(settings.language);
 };
 
 async function loadMcp() {
@@ -672,6 +803,7 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
 (async () => {
   renderChat({ messages: [] });
   settings = await api("/api/settings");
+  applyLangSetting(settings.language);
   renderToolBadges();
   await loadModels();
   await loadChats();

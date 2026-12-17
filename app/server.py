@@ -238,10 +238,29 @@ def list_chats():
     for p in CHATS.glob("*.json"):
         try:
             c = json.loads(p.read_text("utf-8"))
-            out.append({"id": c["id"], "title": c.get("title", ""), "updated": c.get("updated", 0)})
+            out.append({"id": c["id"], "title": c.get("title", ""), "updated": c.get("updated", 0),
+                        "pinned": c.get("pinned", 0)})
         except Exception:
             pass
-    return sorted(out, key=lambda c: -c["updated"])
+    # pinned first (in the order they were pinned), then the most recent
+    return sorted(out, key=lambda c: (not c["pinned"], c["pinned"] or 0, -c["updated"]))
+
+
+@app.patch("/api/chats/{cid}")
+async def edit_chat(cid: str, req: Request):
+    """Rename or pin/unpin, without moving the chat up in the list."""
+    b = await req.json()
+    chat = _load(cid)
+    if "title" in b:
+        title = " ".join(str(b["title"]).split())[:120]
+        if not title:
+            raise HTTPException(400, "Пустое название")
+        chat["title"] = title
+        chat["renamed"] = True
+    if "pinned" in b:
+        chat["pinned"] = time.time() if b["pinned"] else 0
+    _path(cid).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+    return {"ok": True}
 
 
 @app.post("/api/chats")
@@ -267,6 +286,17 @@ def stop(cid: str):
     if cid in running:
         running[cid].set()
     return {"ok": True}
+
+
+async def _loaded(s):
+    """Is the model already in memory? (If not, the first answer waits for it to load.)"""
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=3) as c:
+            r = await c.get(s["base_url"].rstrip("/").removesuffix("/v1") + "/api/ps")
+            return any(m.get("name") == s["model"] or m.get("model") == s["model"] for m in r.json().get("models", []))
+    except Exception:
+        return True
 
 
 @app.post("/api/chats/{cid}/send")
@@ -312,14 +342,22 @@ async def send(cid: str, req: Request):
     running[cid] = cancel
 
     async def work():
+        t0 = time.time()
+        start = len(chat["messages"])
         try:
+            if not s["model"].startswith(providers.API_PREFIX) and not await _loaded(s):
+                q.put_nowait({"type": "status", "phase": "loading"})  # cold start: the UI says so
             await agent.run_turn(chat, s, q.put_nowait, cancel)
         except Exception as e:
             q.put_nowait({"type": "error", "text": f"{type(e).__name__}: {e}"})
         finally:
+            secs = round(time.time() - t0, 1)
+            answers = [m for m in chat["messages"][start:] if m["role"] == "assistant"]
+            if answers:
+                answers[-1]["meta"] = {"seconds": secs, "model": s["model"]}
             _save(chat)
             running.pop(cid, None)
-            q.put_nowait({"type": "done", "title": chat["title"]})
+            q.put_nowait({"type": "done", "title": chat["title"], "seconds": secs})
 
     task = asyncio.create_task(work())
 

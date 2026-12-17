@@ -90,9 +90,16 @@ body.native .grips { display: block; }
 .chat-item span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-item:hover { background: var(--hover); color: var(--text); }
 .chat-item.active { background: var(--active); color: var(--text); font-weight: 500; }
-.chat-item .del { visibility: hidden; border: 0; box-shadow: none; background: none; padding: 0 2px; color: var(--text3); font-size: 15px; line-height: 1; }
-.chat-item .del:hover { color: var(--err); background: none; }
-.chat-item:hover .del { visibility: visible; }
+.chat-item .pin { color: var(--text3); flex: none; margin-right: 6px; }
+.chat-item .more { visibility: hidden; border: 0; box-shadow: none; background: none; padding: 0 4px; height: 22px; border-radius: 4px; color: var(--text3); font-size: 15px; line-height: 1; cursor: pointer; }
+.chat-item .more:hover { color: var(--text); background: var(--active); }
+.chat-item:hover .more, .chat-item.menu-open .more { visibility: visible; }
+.chat-item.menu-open { background: var(--hover); }
+.chat-rename { flex: 1; min-width: 0; height: 24px; padding: 0 6px; margin-left: -6px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--link); border-radius: 5px; outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.chat-menu { position: fixed; z-index: 60; width: 170px; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow-lg); animation: menuIn .12s ease-out; }
+.chat-menu button { display: block; width: 100%; text-align: left; padding: 6px 9px; border: 0; border-radius: 5px; background: none; color: var(--text); font: 13px var(--font); cursor: pointer; }
+.chat-menu button:hover { background: var(--hover); }
+.chat-menu .danger-text { color: var(--err); }
 .side-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; box-shadow: none; background: transparent; border-radius: 6px; color: var(--text2); font-weight: 400; text-align: left; cursor: pointer; }
 .side-item:hover { background: var(--hover); color: var(--text); }
 .side-item svg { width: 15px; height: 15px; }
@@ -156,7 +163,16 @@ body.native .winctl { display: flex; }
 .msg.user .bubble { background: var(--bubble); padding: 8px 13px; border-radius: 12px; max-width: 78%; white-space: pre-wrap; word-wrap: break-word; font-size: 14px; }
 .thumb { max-height: 140px; border-radius: 8px; border: 1px solid var(--line); }
 .msg.assistant { font-size: 14px; line-height: 1.65; }
-.msg.assistant.pending::after { content: ""; display: inline-block; width: 7px; height: 14px; background: var(--text2); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+.live { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 13px; color: var(--text2); }
+.live-spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--text); animation: spin .8s linear infinite; flex: none; }
+.live-text { background: linear-gradient(90deg, var(--text3) 0%, var(--text) 50%, var(--text3) 100%); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.live-time { color: var(--text3); font-variant-numeric: tabular-nums; flex: none; }
+.actions .took { order: -1; font-size: 12px; color: var(--text3); margin: 0 6px 0 8px; align-self: center; }
+.msg.assistant .actions { opacity: 1; }
+.msg.assistant .actions button { opacity: 0; transition: opacity .12s; }
+.msg.assistant:hover .actions button { opacity: 1; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .md p { margin: .5em 0; }
@@ -215,8 +231,24 @@ details.tool > summary { padding: 4px 0; }
 .send:hover { background: var(--primary); opacity: .85; }
 .send svg { width: 15px; height: 15px; stroke-width: 2; }
 .send.stop svg { fill: currentColor; stroke: none; }
-#toolBadges { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 4px 0; border-top: 1px solid var(--line); margin-top: 6px; }
-#toolBadges:empty { display: none; }
+.composer-foot { display: flex; align-items: center; gap: 8px; padding: 6px 4px 0; border-top: 1px solid var(--line); margin-top: 6px; }
+#toolBadges { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; min-width: 0; }
+#ctxMeter { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text3); font-variant-numeric: tabular-nums; flex: none; cursor: default; padding-right: 2px; }
+#ctxMeter[hidden] { display: none; }
+#ctxMeter svg { transform: rotate(-90deg); }
+#ctxMeter circle { fill: none; stroke-width: 2.4; }
+#ctxMeter .ring-bg { stroke: var(--line-strong); }
+#ctxMeter .ring { stroke: var(--text2); stroke-dasharray: 0 100; stroke-linecap: round; transition: stroke-dasharray .4s; }
+#ctxMeter.warn { color: var(--warn); } #ctxMeter.warn .ring { stroke: var(--warn); }
+#ctxMeter.full { color: var(--err); } #ctxMeter.full .ring { stroke: var(--err); }
+#queue { display: grid; gap: 4px; }
+#queue:not(:empty) { margin-bottom: 6px; }
+.q-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--fill); font-size: 13px; animation: menuIn .12s ease-out; }
+.q-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .03em; flex: none; }
+.q-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-x { border: 0; background: none; color: var(--text3); font-size: 16px; cursor: pointer; padding: 0 4px; }
+.q-x:hover { color: var(--text); }
+.send.queue-mode { background: var(--fill); color: var(--text); }
 .qtool { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid transparent;
   background: transparent; color: var(--text3); font: 500 12px var(--font); cursor: pointer; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text3) 60%, transparent); }
 .qtool svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

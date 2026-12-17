@@ -1,0 +1,329 @@
+// Interface languages. Russian is the source: the UI is written in Russian and every
+// Russian string found in the page (text, title, placeholder) is replaced on the fly.
+// Keys with {x} are patterns for dynamic text ("Удалить {name}?").
+const LANGS = { auto: "Как в системе", en: "English", ru: "Русский", uk: "Українська", es: "Español",
+  de: "Deutsch", fr: "Français", pt: "Português", zh: "中文" };
+const LORDER = ["en", "uk", "es", "de", "fr", "pt", "zh"];
+const D = {
+  // ---- sidebar, header, composer
+  "Новый чат": ["New chat", "Новий чат", "Nuevo chat", "Neuer Chat", "Nouvelle discussion", "Nova conversa", "新对话"],
+  "Чаты": ["Chats", "Чати", "Chats", "Chats", "Discussions", "Conversas", "对话"],
+  "Закреплённые": ["Pinned", "Закріплені", "Fijados", "Angeheftet", "Épinglées", "Fixadas", "已置顶"],
+  "Без названия": ["Untitled", "Без назви", "Sin título", "Ohne Titel", "Sans titre", "Sem título", "无标题"],
+  "Ещё": ["More", "Ще", "Más", "Mehr", "Plus", "Mais", "更多"],
+  "Закрепить": ["Pin", "Закріпити", "Fijar", "Anheften", "Épingler", "Fixar", "置顶"],
+  "Открепить": ["Unpin", "Відкріпити", "Desfijar", "Lösen", "Désépingler", "Desafixar", "取消置顶"],
+  "Переименовать": ["Rename", "Перейменувати", "Renombrar", "Umbenennen", "Renommer", "Renomear", "重命名"],
+  "Удалить": ["Delete", "Видалити", "Eliminar", "Löschen", "Supprimer", "Excluir", "删除"],
+  "Удалить чат?": ["Delete chat?", "Видалити чат?", "¿Eliminar el chat?", "Chat löschen?", "Supprimer la discussion ?", "Excluir a conversa?", "删除此对话？"],
+  "История этого чата исчезнет навсегда.": ["This chat's history will be gone for good.", "Історія цього чату зникне назавжди.", "El historial de este chat se borrará para siempre.", "Der Verlauf dieses Chats wird endgültig gelöscht.", "L'historique de cette discussion sera définitivement supprimé.", "O histórico desta conversa será apagado para sempre.", "此对话的记录将被永久删除。"],
+  "Настройки": ["Settings", "Налаштування", "Ajustes", "Einstellungen", "Paramètres", "Configurações", "设置"],
+  "Модель для этого чата": ["Model for this chat", "Модель для цього чату", "Modelo para este chat", "Modell für diesen Chat", "Modèle pour cette discussion", "Modelo para esta conversa", "此对话使用的模型"],
+  "Свернуть": ["Minimize", "Згорнути", "Minimizar", "Minimieren", "Réduire", "Minimizar", "最小化"],
+  "Развернуть": ["Maximize", "Розгорнути", "Maximizar", "Maximieren", "Agrandir", "Maximizar", "最大化"],
+  "Закрыть": ["Close", "Закрити", "Cerrar", "Schließen", "Fermer", "Fechar", "关闭"],
+  "Прикрепить изображение": ["Attach image", "Прикріпити зображення", "Adjuntar imagen", "Bild anhängen", "Joindre une image", "Anexar imagem", "附加图片"],
+  "Скиллы ( / )": ["Skills ( / )", "Скіли ( / )", "Skills ( / )", "Skills ( / )", "Skills ( / )", "Skills ( / )", "技能（/）"],
+  "Спросите что-нибудь…  / — скиллы": ["Ask anything…  / for skills", "Запитайте що-небудь…  / — скіли", "Pregunta lo que quieras…  / para skills", "Frag etwas…  / für Skills", "Posez une question…  / pour les skills", "Pergunte qualquer coisa…  / para skills", "随便问点什么…  输入 / 使用技能"],
+  "Напишите следующее — отправится, когда модель закончит": ["Type your next message — it goes out when the model finishes", "Напишіть наступне — надішлеться, коли модель закінчить", "Escribe lo siguiente: se enviará cuando el modelo termine", "Schreib die nächste Nachricht – sie geht raus, sobald das Modell fertig ist", "Écrivez la suite : elle partira quand le modèle aura fini", "Escreva a próxima: será enviada quando o modelo terminar", "输入下一条消息——模型完成后自动发送"],
+  "Отправить": ["Send", "Надіслати", "Enviar", "Senden", "Envoyer", "Enviar", "发送"],
+  "Поставить в очередь": ["Add to queue", "Додати в чергу", "Añadir a la cola", "In die Warteschlange", "Mettre en file d'attente", "Adicionar à fila", "加入队列"],
+  "Стоп": ["Stop", "Стоп", "Detener", "Stopp", "Arrêter", "Parar", "停止"],
+  "В очереди": ["Queued", "У черзі", "En cola", "Wartet", "En attente", "Na fila", "排队中"],
+  "(картинка)": ["(image)", "(зображення)", "(imagen)", "(Bild)", "(image)", "(imagem)", "（图片）"],
+  "Отправить сейчас": ["Send now", "Надіслати зараз", "Enviar ahora", "Jetzt senden", "Envoyer maintenant", "Enviar agora", "立即发送"],
+  "Остановить текущий ответ и отправить это": ["Stop the current answer and send this", "Зупинити поточну відповідь і надіслати це", "Detener la respuesta actual y enviar esto", "Aktuelle Antwort stoppen und das hier senden", "Arrêter la réponse en cours et envoyer ceci", "Parar a resposta atual e enviar isto", "停止当前回答并发送这条"],
+  "Убрать из очереди": ["Remove from queue", "Прибрати з черги", "Quitar de la cola", "Aus der Warteschlange entfernen", "Retirer de la file", "Remover da fila", "从队列移除"],
+  "Убрать": ["Remove", "Прибрати", "Quitar", "Entfernen", "Retirer", "Remover", "移除"],
+  "Выберите модель или проверьте адрес сервера в настройках": ["Pick a model or check the server address in Settings", "Виберіть модель або перевірте адресу сервера в налаштуваннях", "Elige un modelo o revisa la dirección del servidor en Ajustes", "Wähle ein Modell oder prüfe die Serveradresse in den Einstellungen", "Choisissez un modèle ou vérifiez l'adresse du serveur dans les paramètres", "Escolha um modelo ou verifique o endereço do servidor nas configurações", "请选择模型，或在设置中检查服务器地址"],
+  // ---- empty chat
+  "Чем помочь?": ["How can I help?", "Чим допомогти?", "¿En qué te ayudo?", "Wobei kann ich helfen?", "Comment puis-je aider ?", "Como posso ajudar?", "需要什么帮助？"],
+  "Локальная модель с доступом в интернет, MCP-серверами и скиллами.": ["A local model with web access, MCP servers and skills.", "Локальна модель з доступом до інтернету, MCP-серверами та скілами.", "Un modelo local con acceso a internet, servidores MCP y skills.", "Ein lokales Modell mit Internetzugang, MCP-Servern und Skills.", "Un modèle local avec accès à Internet, serveurs MCP et skills.", "Um modelo local com acesso à internet, servidores MCP e skills.", "可联网、支持 MCP 服务器和技能的本地模型。"],
+  "Интернет": ["Web", "Інтернет", "Internet", "Internet", "Web", "Internet", "网络"],
+  "Файлы": ["Files", "Файли", "Archivos", "Dateien", "Fichiers", "Arquivos", "文件"],
+  "Найди свежие новости про локальные LLM и кратко перескажи с источниками": ["Find the latest news about local LLMs and sum it up with sources", "Знайди свіжі новини про локальні LLM і коротко перекажи з джерелами", "Busca las últimas noticias sobre LLM locales y resúmelas con fuentes", "Finde aktuelle News zu lokalen LLMs und fasse sie mit Quellen zusammen", "Trouve les dernières actus sur les LLM locaux et résume-les avec les sources", "Encontre as últimas notícias sobre LLMs locais e resuma com fontes", "查找本地大模型的最新消息，并附来源简要总结"],
+  "Создай в рабочей папке файл notes.md с планом изучения Python на месяц": ["Create notes.md in the workspace with a one-month Python study plan", "Створи в робочій папці файл notes.md з планом вивчення Python на місяць", "Crea en la carpeta de trabajo notes.md con un plan de un mes para aprender Python", "Lege im Arbeitsordner notes.md mit einem Monatsplan zum Python-Lernen an", "Crée notes.md dans le dossier de travail avec un plan d'un mois pour apprendre Python", "Crie notes.md na pasta de trabalho com um plano de um mês para aprender Python", "在工作文件夹创建 notes.md，写一份一个月的 Python 学习计划"],
+  "Используя скилл web-research, сравни Ollama и LM Studio": ["Using the web-research skill, compare Ollama and LM Studio", "Використовуючи скіл web-research, порівняй Ollama і LM Studio", "Usando el skill web-research, compara Ollama y LM Studio", "Vergleiche mit dem Skill web-research Ollama und LM Studio", "Avec le skill web-research, compare Ollama et LM Studio", "Usando o skill web-research, compare Ollama e LM Studio", "使用 web-research 技能，比较 Ollama 和 LM Studio"],
+  // ---- steps and live status
+  "Инструменты": ["Tools", "Інструменти", "Herramientas", "Werkzeuge", "Outils", "Ferramentas", "工具"],
+  "{n} шаг": ["{n} step", "{n} крок", "{n} paso", "{n} Schritt", "{n} étape", "{n} passo", "{n} 步"],
+  "{n} шага": ["{n} steps", "{n} кроки", "{n} pasos", "{n} Schritte", "{n} étapes", "{n} passos", "{n} 步"],
+  "{n} шагов": ["{n} steps", "{n} кроків", "{n} pasos", "{n} Schritte", "{n} étapes", "{n} passos", "{n} 步"],
+  "скилл {name}": ["skill {name}", "скіл {name}", "skill {name}", "Skill {name}", "skill {name}", "skill {name}", "技能 {name}"],
+  "Поиск в интернете": ["Web search", "Пошук в інтернеті", "Búsqueda web", "Websuche", "Recherche web", "Pesquisa na web", "网络搜索"],
+  "Открыта страница": ["Page opened", "Відкрито сторінку", "Página abierta", "Seite geöffnet", "Page ouverte", "Página aberta", "已打开网页"],
+  "Просмотр папки": ["Folder listed", "Перегляд теки", "Carpeta revisada", "Ordner angesehen", "Dossier parcouru", "Pasta listada", "查看文件夹"],
+  "Прочитан файл": ["File read", "Прочитано файл", "Archivo leído", "Datei gelesen", "Fichier lu", "Arquivo lido", "已读取文件"],
+  "Записан файл": ["File written", "Записано файл", "Archivo guardado", "Datei geschrieben", "Fichier écrit", "Arquivo salvo", "已写入文件"],
+  "Команда": ["Command", "Команда", "Comando", "Befehl", "Commande", "Comando", "命令"],
+  "Скилл": ["Skill", "Скіл", "Skill", "Skill", "Skill", "Skill", "技能"],
+  "Аргументы": ["Arguments", "Аргументи", "Argumentos", "Argumente", "Arguments", "Argumentos", "参数"],
+  "Результат": ["Result", "Результат", "Resultado", "Ergebnis", "Résultat", "Resultado", "结果"],
+  "копировать": ["copy", "копіювати", "copiar", "kopieren", "copier", "copiar", "复制"],
+  "скопировано": ["copied", "скопійовано", "copiado", "kopiert", "copié", "copiado", "已复制"],
+  "Думает": ["Thinking", "Думає", "Pensando", "Denkt nach", "Réfléchit", "Pensando", "思考中"],
+  "Загружает модель в память": ["Loading the model into memory", "Завантажує модель у пам'ять", "Cargando el modelo en memoria", "Lädt das Modell in den Speicher", "Charge le modèle en mémoire", "Carregando o modelo na memória", "正在将模型载入内存"],
+  "Пишет": ["Writing", "Пише", "Escribiendo", "Schreibt", "Écrit", "Escrevendo", "正在输出"],
+  "Ищет в интернете": ["Searching the web", "Шукає в інтернеті", "Buscando en internet", "Sucht im Web", "Cherche sur le web", "Pesquisando na web", "正在搜索网络"],
+  "Читает страницу": ["Reading a page", "Читає сторінку", "Leyendo una página", "Liest eine Seite", "Lit une page", "Lendo uma página", "正在阅读网页"],
+  "Читает скилл": ["Reading a skill", "Читає скіл", "Leyendo un skill", "Liest einen Skill", "Lit un skill", "Lendo um skill", "正在读取技能"],
+  "Читает файл": ["Reading a file", "Читає файл", "Leyendo un archivo", "Liest eine Datei", "Lit un fichier", "Lendo um arquivo", "正在读取文件"],
+  "Смотрит папку": ["Looking at a folder", "Переглядає теку", "Revisando una carpeta", "Sieht einen Ordner an", "Parcourt un dossier", "Vendo uma pasta", "正在查看文件夹"],
+  "Сохраняет файл": ["Saving a file", "Зберігає файл", "Guardando un archivo", "Speichert eine Datei", "Enregistre un fichier", "Salvando um arquivo", "正在保存文件"],
+  "Выполняет команду": ["Running a command", "Виконує команду", "Ejecutando un comando", "Führt einen Befehl aus", "Exécute une commande", "Executando um comando", "正在执行命令"],
+  "Работает": ["Working", "Працює", "Trabajando", "Arbeitet", "Travaille", "Trabalhando", "处理中"],
+  "{s} с": ["{s} s", "{s} с", "{s} s", "{s} s", "{s} s", "{s} s", "{s} 秒"],
+  "{m} мин {s} с": ["{m} min {s} s", "{m} хв {s} с", "{m} min {s} s", "{m} min {s} s", "{m} min {s} s", "{m} min {s} s", "{m} 分 {s} 秒"],
+  "Копировать": ["Copy", "Копіювати", "Copiar", "Kopieren", "Copier", "Copiar", "复制"],
+  "↻ Заново": ["↻ Retry", "↻ Заново", "↻ Repetir", "↻ Neu", "↻ Relancer", "↻ Refazer", "↻ 重新生成"],
+  // ---- context meter
+  "{n} ток.": ["{n} tok.", "{n} ток.", "{n} tok.", "{n} Tok.", "{n} jet.", "{n} tok.", "{n} 词元"],
+  "{p}% · начните новый чат": ["{p}% · start a new chat", "{p}% · почніть новий чат", "{p}% · empieza un chat nuevo", "{p}% · neuen Chat beginnen", "{p}% · commencez une nouvelle discussion", "{p}% · comece uma nova conversa", "{p}% · 建议新建对话"],
+  "Контекст: {n} токенов": ["Context: {n} tokens", "Контекст: {n} токенів", "Contexto: {n} tokens", "Kontext: {n} Tokens", "Contexte : {n} jetons", "Contexto: {n} tokens", "上下文：{n} 个词元"],
+  "Контекст: {n} из {c} токенов ({p}%).": ["Context: {n} of {c} tokens ({p}%).", "Контекст: {n} з {c} токенів ({p}%).", "Contexto: {n} de {c} tokens ({p}%).", "Kontext: {n} von {c} Tokens ({p}%).", "Contexte : {n} sur {c} jetons ({p} %).", "Contexto: {n} de {c} tokens ({p}%).", "上下文：{n} / {c} 个词元（{p}%）。"],
+  "Окно почти заполнено: модель начнёт забывать начало разговора. Лучше начать новый чат.": ["The window is almost full: the model will start forgetting the start of the conversation. Better start a new chat.", "Вікно майже заповнене: модель почне забувати початок розмови. Краще почати новий чат.", "La ventana está casi llena: el modelo empezará a olvidar el inicio de la conversación. Mejor empieza un chat nuevo.", "Das Fenster ist fast voll: Das Modell vergisst bald den Anfang des Gesprächs. Starte besser einen neuen Chat.", "La fenêtre est presque pleine : le modèle va oublier le début de la conversation. Mieux vaut commencer une nouvelle discussion.", "A janela está quase cheia: o modelo vai esquecer o início da conversa. Melhor começar uma nova conversa.", "上下文窗口即将用满：模型会开始遗忘对话开头。建议新建对话。"],
+  "Когда шкала заполнится, модель начнёт забывать начало разговора.": ["When the ring fills up, the model starts forgetting the start of the conversation.", "Коли шкала заповниться, модель почне забувати початок розмови.", "Cuando el círculo se llene, el modelo empezará a olvidar el inicio de la conversación.", "Wenn der Ring voll ist, vergisst das Modell den Anfang des Gesprächs.", "Quand l'anneau sera plein, le modèle oubliera le début de la conversation.", "Quando o círculo encher, o modelo começa a esquecer o início da conversa.", "圆环填满后，模型会开始遗忘对话开头。"],
+  // ---- model menu
+  "— нет моделей —": ["— no models —", "— немає моделей —", "— sin modelos —", "— keine Modelle —", "— aucun modèle —", "— sem modelos —", "— 没有模型 —"],
+  "⚠ сервер моделей недоступен": ["⚠ model server unavailable", "⚠ сервер моделей недоступний", "⚠ servidor de modelos no disponible", "⚠ Modellserver nicht erreichbar", "⚠ serveur de modèles indisponible", "⚠ servidor de modelos indisponível", "⚠ 模型服务器不可用"],
+  "Нет моделей": ["No models", "Немає моделей", "Sin modelos", "Keine Modelle", "Aucun modèle", "Sem modelos", "没有模型"],
+  "Моделей нет": ["No models", "Моделей немає", "No hay modelos", "Keine Modelle", "Aucun modèle", "Nenhum modelo", "没有模型"],
+  "локальная": ["local", "локальна", "local", "lokal", "local", "local", "本地"],
+  "по умолчанию": ["default", "за замовчуванням", "predeterminado", "Standard", "par défaut", "padrão", "默认"],
+  "Локальные": ["Local", "Локальні", "Locales", "Lokal", "Locaux", "Locais", "本地"],
+  "на этом компьютере, без интернета": ["on this computer, offline", "на цьому комп'ютері, без інтернету", "en este equipo, sin internet", "auf diesem Computer, offline", "sur cet ordinateur, hors ligne", "neste computador, offline", "在本机运行，无需联网"],
+  "По API": ["Via API", "Через API", "Por API", "Per API", "Par API", "Via API", "通过 API"],
+  "на сервере провайдера": ["on the provider's server", "на сервері провайдера", "en el servidor del proveedor", "auf dem Server des Anbieters", "sur le serveur du fournisseur", "no servidor do provedor", "在服务商的服务器上"],
+  "Управление моделями…": ["Manage models…", "Керування моделями…", "Gestionar modelos…", "Modelle verwalten…", "Gérer les modèles…", "Gerenciar modelos…", "管理模型…"],
+  "без цензуры": ["uncensored", "без цензури", "sin censura", "unzensiert", "non censuré", "sem censura", "无审查"],
+  "видит картинки": ["sees images", "бачить зображення", "ve imágenes", "sieht Bilder", "voit les images", "vê imagens", "可识图"],
+  "код": ["code", "код", "código", "Code", "code", "código", "代码"],
+  "рассуждения": ["reasoning", "міркування", "razonamiento", "Reasoning", "raisonnement", "raciocínio", "推理"],
+  "без инструментов": ["no tools", "без інструментів", "sin herramientas", "ohne Werkzeuge", "sans outils", "sem ferramentas", "不支持工具"],
+  "Для программирования": ["For coding", "Для програмування", "Para programar", "Zum Programmieren", "Pour le code", "Para programação", "适合编程"],
+  "Универсальная": ["General purpose", "Універсальна", "Uso general", "Allrounder", "Polyvalent", "Uso geral", "通用"],
+  "Очень быстрая, для простых задач": ["Very fast, for simple tasks", "Дуже швидка, для простих завдань", "Muy rápido, para tareas simples", "Sehr schnell, für einfache Aufgaben", "Très rapide, pour les tâches simples", "Muito rápido, para tarefas simples", "非常快，适合简单任务"],
+  "Быстрая, для повседневных задач": ["Fast, for everyday tasks", "Швидка, для повсякденних завдань", "Rápido, para el día a día", "Schnell, für den Alltag", "Rapide, pour le quotidien", "Rápido, para o dia a dia", "快速，适合日常任务"],
+  "Умная, для сложных задач": ["Smart, for hard tasks", "Розумна, для складних завдань", "Inteligente, para tareas complejas", "Klug, für schwierige Aufgaben", "Intelligent, pour les tâches complexes", "Inteligente, para tarefas complexas", "聪明，适合复杂任务"],
+  "Самая мощная, но медленная": ["Most capable, but slow", "Найпотужніша, але повільна", "La más potente, pero lenta", "Am stärksten, aber langsam", "Le plus puissant, mais lent", "O mais potente, mas lento", "最强，但较慢"],
+  "быстрая за счёт MoE": ["fast thanks to MoE", "швидка завдяки MoE", "rápido gracias a MoE", "schnell dank MoE", "rapide grâce au MoE", "rápido graças ao MoE", "MoE 架构，速度快"],
+  // ---- quick tool toggles
+  "Чтение сайтов": ["Read sites", "Читання сайтів", "Leer sitios", "Seiten lesen", "Lecture de sites", "Ler sites", "读取网页"],
+  "Команды": ["Commands", "Команди", "Comandos", "Befehle", "Commandes", "Comandos", "命令"],
+  "Запись файлов": ["Write files", "Запис файлів", "Escribir archivos", "Dateien schreiben", "Écriture de fichiers", "Gravar arquivos", "写入文件"],
+  "Чтение веб-страниц": ["Read web pages", "Читання веб-сторінок", "Leer páginas web", "Webseiten lesen", "Lecture de pages web", "Ler páginas web", "读取网页"],
+  "Просмотр папок": ["List folders", "Перегляд тек", "Ver carpetas", "Ordner ansehen", "Parcourir les dossiers", "Listar pastas", "浏览文件夹"],
+  "Чтение файлов": ["Read files", "Читання файлів", "Leer archivos", "Dateien lesen", "Lecture de fichiers", "Ler arquivos", "读取文件"],
+  "Команды оболочки ⚠": ["Shell commands ⚠", "Команди оболонки ⚠", "Comandos de shell ⚠", "Shell-Befehle ⚠", "Commandes shell ⚠", "Comandos de shell ⚠", "Shell 命令 ⚠"],
+  "Модель использует сама, когда нужно. Нажмите, чтобы выключить": ["The model uses it when needed. Click to turn off", "Модель використовує сама, коли треба. Натисніть, щоб вимкнути", "El modelo lo usa cuando hace falta. Pulsa para desactivar", "Das Modell nutzt es bei Bedarf. Klicken zum Ausschalten", "Le modèle l'utilise au besoin. Cliquez pour désactiver", "O modelo usa quando precisa. Clique para desativar", "模型会在需要时自动使用。点击关闭"],
+  "Выключено. Нажмите, чтобы включить": ["Off. Click to turn on", "Вимкнено. Натисніть, щоб увімкнути", "Desactivado. Pulsa para activar", "Aus. Klicken zum Einschalten", "Désactivé. Cliquez pour activer", "Desativado. Clique para ativar", "已关闭。点击开启"],
+  "Разрешить команды?": ["Allow commands?", "Дозволити команди?", "¿Permitir comandos?", "Befehle erlauben?", "Autoriser les commandes ?", "Permitir comandos?", "允许执行命令？"],
+  "Модель сможет сама запускать команды PowerShell на этом компьютере.": ["The model will be able to run PowerShell commands on this computer by itself.", "Модель зможе сама запускати команди PowerShell на цьому комп'ютері.", "El modelo podrá ejecutar comandos de PowerShell en este equipo por sí mismo.", "Das Modell kann dann selbst PowerShell-Befehle auf diesem Computer ausführen.", "Le modèle pourra exécuter lui-même des commandes PowerShell sur cet ordinateur.", "O modelo poderá executar comandos do PowerShell neste computador por conta própria.", "模型将能在这台电脑上自行运行 PowerShell 命令。"],
+  "Разрешить": ["Allow", "Дозволити", "Permitir", "Erlauben", "Autoriser", "Permitir", "允许"],
+  // ---- settings: connection
+  "Подключение": ["Connection", "Підключення", "Conexión", "Verbindung", "Connexion", "Conexão", "连接"],
+  "Модели": ["Models", "Моделі", "Modelos", "Modelle", "Modèles", "Modelos", "模型"],
+  "Скиллы": ["Skills", "Скіли", "Skills", "Skills", "Skills", "Skills", "技能"],
+  "Язык интерфейса": ["Interface language", "Мова інтерфейсу", "Idioma de la interfaz", "Sprache der Oberfläche", "Langue de l'interface", "Idioma da interface", "界面语言"],
+  "Как в системе": ["System default", "Як у системі", "Como el sistema", "Wie im System", "Comme le système", "Como no sistema", "跟随系统"],
+  "Локальные модели": ["Local models", "Локальні моделі", "Modelos locales", "Lokale Modelle", "Modèles locaux", "Modelos locais", "本地模型"],
+  "на этом компьютере": ["on this computer", "на цьому комп'ютері", "en este equipo", "auf diesem Computer", "sur cet ordinateur", "neste computador", "在本机"],
+  "Адрес Ollama": ["Ollama address", "Адреса Ollama", "Dirección de Ollama", "Ollama-Adresse", "Adresse d'Ollama", "Endereço do Ollama", "Ollama 地址"],
+  "Модели по API": ["API models", "Моделі через API", "Modelos por API", "Modelle per API", "Modèles par API", "Modelos via API", "API 模型"],
+  "необязательно": ["optional", "необов'язково", "opcional", "optional", "facultatif", "opcional", "可选"],
+  "Любой OpenAI-совместимый сервер: OpenRouter, Together, LM Studio, vLLM… Его модели появятся в меню с пометкой «API». Запросы уходят на этот сервер.": ["Any OpenAI-compatible server: OpenRouter, Together, LM Studio, vLLM… Its models appear in the menu marked “API”. Requests go to that server.", "Будь-який OpenAI-сумісний сервер: OpenRouter, Together, LM Studio, vLLM… Його моделі з'являться в меню з позначкою «API». Запити йдуть на цей сервер.", "Cualquier servidor compatible con OpenAI: OpenRouter, Together, LM Studio, vLLM… Sus modelos aparecen en el menú con la marca «API». Las peticiones van a ese servidor.", "Jeder OpenAI-kompatible Server: OpenRouter, Together, LM Studio, vLLM… Seine Modelle erscheinen im Menü mit „API“. Anfragen gehen an diesen Server.", "Tout serveur compatible OpenAI : OpenRouter, Together, LM Studio, vLLM… Ses modèles apparaissent dans le menu avec la mention « API ». Les requêtes partent vers ce serveur.", "Qualquer servidor compatível com OpenAI: OpenRouter, Together, LM Studio, vLLM… Os modelos aparecem no menu marcados como “API”. As solicitações vão para esse servidor.", "任何兼容 OpenAI 的服务器：OpenRouter、Together、LM Studio、vLLM… 其模型会以“API”标记出现在菜单中。请求会发送到该服务器。"],
+  "Адрес API": ["API address", "Адреса API", "Dirección de la API", "API-Adresse", "Adresse de l'API", "Endereço da API", "API 地址"],
+  "Ключ API": ["API key", "Ключ API", "Clave de API", "API-Schlüssel", "Clé API", "Chave de API", "API 密钥"],
+  "Температура": ["Temperature", "Температура", "Temperatura", "Temperatur", "Température", "Temperatura", "温度"],
+  "Контекст, токенов (Ollama)": ["Context, tokens (Ollama)", "Контекст, токенів (Ollama)", "Contexto, tokens (Ollama)", "Kontext, Tokens (Ollama)", "Contexte, jetons (Ollama)", "Contexto, tokens (Ollama)", "上下文词元数（Ollama）"],
+  "Макс. шагов с инструментами": ["Max tool steps", "Макс. кроків з інструментами", "Máx. pasos con herramientas", "Max. Werkzeugschritte", "Étapes d'outils max.", "Máx. de passos com ferramentas", "最多工具步骤"],
+  "Макс. символов результата": ["Max result characters", "Макс. символів результату", "Máx. caracteres del resultado", "Max. Zeichen im Ergebnis", "Caractères max. du résultat", "Máx. de caracteres do resultado", "结果最大字符数"],
+  "Системный промпт": ["System prompt", "Системний промпт", "Prompt del sistema", "Systemprompt", "Prompt système", "Prompt do sistema", "系统提示词"],
+  "Отмена": ["Cancel", "Скасувати", "Cancelar", "Abbrechen", "Annuler", "Cancelar", "取消"],
+  "Сохранить": ["Save", "Зберегти", "Guardar", "Speichern", "Enregistrer", "Salvar", "保存"],
+  "Настройки сохранены": ["Settings saved", "Налаштування збережено", "Ajustes guardados", "Einstellungen gespeichert", "Paramètres enregistrés", "Configurações salvas", "设置已保存"],
+  // ---- settings: models
+  "Свежие модели без цензуры": ["Fresh uncensored models", "Свіжі моделі без цензури", "Modelos nuevos sin censura", "Neue unzensierte Modelle", "Nouveaux modèles non censurés", "Modelos novos sem censura", "最新无审查模型"],
+  "Подборка с Hugging Face: популярные за последние полгода, квантизация подобрана под вашу видеокарту.": ["Picked from Hugging Face: popular over the last six months, quantization chosen for your GPU.", "Добірка з Hugging Face: популярні за останні пів року, квантизацію підібрано під вашу відеокарту.", "Selección de Hugging Face: populares en los últimos seis meses, cuantización elegida para tu GPU.", "Auswahl von Hugging Face: beliebt im letzten halben Jahr, Quantisierung passend zu deiner Grafikkarte.", "Sélection Hugging Face : populaires ces six derniers mois, quantification adaptée à votre carte graphique.", "Seleção do Hugging Face: populares nos últimos seis meses, quantização escolhida para sua GPU.", "来自 Hugging Face 的精选：近半年热门，按你的显卡选择量化版本。"],
+  "Подборка с Hugging Face: популярные за полгода, квантизация под {gpu} ({vram} ГБ).": ["Picked from Hugging Face: popular over six months, quantization for {gpu} ({vram} GB).", "Добірка з Hugging Face: популярні за пів року, квантизація під {gpu} ({vram} ГБ).", "Selección de Hugging Face: populares en seis meses, cuantización para {gpu} ({vram} GB).", "Auswahl von Hugging Face: beliebt im letzten halben Jahr, Quantisierung für {gpu} ({vram} GB).", "Sélection Hugging Face : populaires sur six mois, quantification pour {gpu} ({vram} Go).", "Seleção do Hugging Face: populares em seis meses, quantização para {gpu} ({vram} GB).", "来自 Hugging Face 的精选：近半年热门，按 {gpu}（{vram} GB）选择量化。"],
+  "Подборка с Hugging Face: популярные за полгода, квантизация под {gpu} ({vram} ГБ). Обновлено {date}.": ["Picked from Hugging Face: popular over six months, quantization for {gpu} ({vram} GB). Updated {date}.", "Добірка з Hugging Face: популярні за пів року, квантизація під {gpu} ({vram} ГБ). Оновлено {date}.", "Selección de Hugging Face: populares en seis meses, cuantización para {gpu} ({vram} GB). Actualizado {date}.", "Auswahl von Hugging Face: beliebt im letzten halben Jahr, Quantisierung für {gpu} ({vram} GB). Aktualisiert {date}.", "Sélection Hugging Face : populaires sur six mois, quantification pour {gpu} ({vram} Go). Mis à jour le {date}.", "Seleção do Hugging Face: populares em seis meses, quantização para {gpu} ({vram} GB). Atualizado em {date}.", "来自 Hugging Face 的精选：近半年热门，按 {gpu}（{vram} GB）选择量化。更新于 {date}。"],
+  "Обновить": ["Refresh", "Оновити", "Actualizar", "Aktualisieren", "Actualiser", "Atualizar", "刷新"],
+  "Установленные": ["Installed", "Встановлені", "Instalados", "Installiert", "Installés", "Instalados", "已安装"],
+  "Скачать модель, например qwen3:8b или hf.co/user/repo:Q4_K_M": ["Download a model, e.g. qwen3:8b or hf.co/user/repo:Q4_K_M", "Завантажити модель, наприклад qwen3:8b або hf.co/user/repo:Q4_K_M", "Descargar un modelo, p. ej. qwen3:8b o hf.co/user/repo:Q4_K_M", "Modell laden, z. B. qwen3:8b oder hf.co/user/repo:Q4_K_M", "Télécharger un modèle, ex. qwen3:8b ou hf.co/user/repo:Q4_K_M", "Baixar um modelo, ex.: qwen3:8b ou hf.co/user/repo:Q4_K_M", "下载模型，例如 qwen3:8b 或 hf.co/user/repo:Q4_K_M"],
+  "Скачать": ["Download", "Завантажити", "Descargar", "Herunterladen", "Télécharger", "Baixar", "下载"],
+  "Обновлять модели автоматически (раз в сутки)": ["Update models automatically (once a day)", "Оновлювати моделі автоматично (раз на добу)", "Actualizar modelos automáticamente (una vez al día)", "Modelle automatisch aktualisieren (einmal täglich)", "Mettre à jour les modèles automatiquement (une fois par jour)", "Atualizar modelos automaticamente (uma vez por dia)", "自动更新模型（每天一次）"],
+  "Напоминать о новых моделях без цензуры": ["Remind me about new uncensored models", "Нагадувати про нові моделі без цензури", "Avisarme de nuevos modelos sin censura", "An neue unzensierte Modelle erinnern", "Me signaler les nouveaux modèles non censurés", "Avisar sobre novos modelos sem censura", "提醒我有新的无审查模型"],
+  "Удалять модели, которыми не пользовались, дней (0 — никогда)": ["Delete models unused for this many days (0 = never)", "Видаляти моделі, якими не користувалися, днів (0 — ніколи)", "Eliminar modelos sin usar tras estos días (0 = nunca)", "Unbenutzte Modelle löschen nach Tagen (0 = nie)", "Supprimer les modèles inutilisés depuis (jours, 0 = jamais)", "Excluir modelos sem uso após dias (0 = nunca)", "删除闲置超过此天数的模型（0 = 从不）"],
+  "Модель по умолчанию никогда не удаляется автоматически. Модели, созданные локально (из своего GGUF), обновлять неоткуда — их Orin пропускает.": ["The default model is never deleted automatically. Models created locally (from your own GGUF) have nowhere to update from, so Orin skips them.", "Модель за замовчуванням ніколи не видаляється автоматично. Моделі, створені локально (зі свого GGUF), нема звідки оновлювати — Orin їх пропускає.", "El modelo predeterminado nunca se elimina automáticamente. Los modelos creados localmente (desde tu propio GGUF) no tienen de dónde actualizarse, así que Orin los omite.", "Das Standardmodell wird nie automatisch gelöscht. Lokal erstellte Modelle (aus eigenem GGUF) haben keine Update-Quelle – Orin überspringt sie.", "Le modèle par défaut n'est jamais supprimé automatiquement. Les modèles créés localement (depuis votre GGUF) n'ont pas de source de mise à jour : Orin les ignore.", "O modelo padrão nunca é excluído automaticamente. Modelos criados localmente (do seu próprio GGUF) não têm de onde atualizar, então o Orin os ignora.", "默认模型永远不会被自动删除。本地创建的模型（来自你自己的 GGUF）无处更新，Orin 会跳过它们。"],
+  "Проверить обновления сейчас": ["Check for updates now", "Перевірити оновлення зараз", "Buscar actualizaciones ahora", "Jetzt nach Updates suchen", "Vérifier les mises à jour", "Verificar atualizações agora", "立即检查更新"],
+  "Сделать основной": ["Make default", "Зробити основною", "Hacer predeterminado", "Als Standard", "Définir par défaut", "Tornar padrão", "设为默认"],
+  "Скачать свежую версию": ["Download the latest version", "Завантажити свіжу версію", "Descargar la última versión", "Neueste Version laden", "Télécharger la dernière version", "Baixar a versão mais recente", "下载最新版本"],
+  "Моделей нет — скачайте первую выше.": ["No models yet — download your first one above.", "Моделей немає — завантажте першу вище.", "No hay modelos: descarga el primero arriba.", "Noch keine Modelle – lade oben dein erstes.", "Aucun modèle — téléchargez-en un ci-dessus.", "Nenhum modelo — baixe o primeiro acima.", "还没有模型——请在上方下载第一个。"],
+  "Журнал": ["Log", "Журнал", "Registro", "Protokoll", "Journal", "Registro", "日志"],
+  "использовалась {ago}": ["used {ago}", "використовувалась {ago}", "usado {ago}", "genutzt {ago}", "utilisé {ago}", "usado {ago}", "上次使用：{ago}"],
+  "сегодня": ["today", "сьогодні", "hoy", "heute", "aujourd'hui", "hoje", "今天"],
+  "вчера": ["yesterday", "вчора", "ayer", "gestern", "hier", "ontem", "昨天"],
+  "{d} дн. назад": ["{d} days ago", "{d} дн. тому", "hace {d} días", "vor {d} Tagen", "il y a {d} jours", "há {d} dias", "{d} 天前"],
+  "{x} ГБ": ["{x} GB", "{x} ГБ", "{x} GB", "{x} GB", "{x} Go", "{x} GB", "{x} GB"],
+  "{x} МБ": ["{x} MB", "{x} МБ", "{x} MB", "{x} MB", "{x} Mo", "{x} MB", "{x} MB"],
+  "в очереди": ["queued", "у черзі", "en cola", "wartet", "en attente", "na fila", "排队中"],
+  "загрузка": ["downloading", "завантаження", "descargando", "lädt", "téléchargement", "baixando", "下载中"],
+  "загрузка {p}%": ["downloading {p}%", "завантаження {p}%", "descargando {p}%", "lädt {p}%", "téléchargement {p} %", "baixando {p}%", "下载中 {p}%"],
+  "обновлена": ["updated", "оновлено", "actualizado", "aktualisiert", "mis à jour", "atualizado", "已更新"],
+  "скачана": ["downloaded", "завантажено", "descargado", "geladen", "téléchargé", "baixado", "已下载"],
+  "актуальна": ["up to date", "актуальна", "al día", "aktuell", "à jour", "atualizado", "已是最新"],
+  "локальная, не обновляется": ["local, not updated", "локальна, не оновлюється", "local, sin actualizaciones", "lokal, kein Update", "local, pas de mise à jour", "local, sem atualização", "本地模型，不更新"],
+  "ошибка": ["error", "помилка", "error", "Fehler", "erreur", "erro", "错误"],
+  "Ollama недоступна: {e}": ["Ollama is unavailable: {e}", "Ollama недоступна: {e}", "Ollama no disponible: {e}", "Ollama nicht erreichbar: {e}", "Ollama indisponible : {e}", "Ollama indisponível: {e}", "Ollama 不可用：{e}"],
+  "Та же модель, что и {name}: второе имя, места на диске не занимает": ["Same model as {name}: a second name, takes no extra disk space", "Та сама модель, що й {name}: друге ім'я, місця на диску не займає", "El mismo modelo que {name}: otro nombre, no ocupa espacio extra", "Dasselbe Modell wie {name}: zweiter Name, kein zusätzlicher Speicher", "Même modèle que {name} : un second nom, sans espace disque en plus", "O mesmo modelo que {name}: outro nome, não ocupa espaço extra", "与 {name} 是同一个模型：只是另一个名字，不占额外磁盘空间"],
+  "Основная модель: {name}": ["Default model: {name}", "Основна модель: {name}", "Modelo predeterminado: {name}", "Standardmodell: {name}", "Modèle par défaut : {name}", "Modelo padrão: {name}", "默认模型：{name}"],
+  "Удалить {name}?": ["Delete {name}?", "Видалити {name}?", "¿Eliminar {name}?", "{name} löschen?", "Supprimer {name} ?", "Excluir {name}?", "删除 {name}？"],
+  "Удалится только это имя — сама модель останется под другим.": ["Only this name goes away — the model stays under its other name.", "Видалиться лише це ім'я — сама модель залишиться під іншим.", "Solo se borra este nombre: el modelo sigue con el otro.", "Nur dieser Name wird entfernt – das Modell bleibt unter dem anderen.", "Seul ce nom disparaît : le modèle reste sous l'autre.", "Só este nome é removido — o modelo continua com o outro.", "只删除这个名字——模型仍以另一个名字保留。"],
+  "Файлы модели будут удалены с диска. Скачать её можно будет заново.": ["The model files will be deleted from disk. You can download it again later.", "Файли моделі буде видалено з диска. Завантажити її можна буде знову.", "Los archivos del modelo se borrarán del disco. Podrás volver a descargarlo.", "Die Modelldateien werden von der Festplatte gelöscht. Du kannst es später neu laden.", "Les fichiers du modèle seront supprimés du disque. Vous pourrez le retélécharger.", "Os arquivos do modelo serão apagados do disco. Você pode baixá-lo de novo.", "模型文件将从磁盘删除，之后可以重新下载。"],
+  "Модель удалена": ["Model deleted", "Модель видалено", "Modelo eliminado", "Modell gelöscht", "Modèle supprimé", "Modelo excluído", "模型已删除"],
+  "Скачиваю {name}…": ["Downloading {name}…", "Завантажую {name}…", "Descargando {name}…", "Lade {name}…", "Téléchargement de {name}…", "Baixando {name}…", "正在下载 {name}…"],
+  "Проверяю обновления…": ["Checking for updates…", "Перевіряю оновлення…", "Buscando actualizaciones…", "Suche nach Updates…", "Recherche de mises à jour…", "Verificando atualizações…", "正在检查更新…"],
+  "Скачиваю — это может занять время": ["Downloading — this may take a while", "Завантажую — це може зайняти час", "Descargando: puede tardar un rato", "Lade herunter – das kann dauern", "Téléchargement — cela peut prendre du temps", "Baixando — pode demorar", "正在下载——可能需要一些时间"],
+  "влезет в видеокарту": ["fits in your GPU", "влізе у відеокарту", "cabe en tu GPU", "passt in die Grafikkarte", "tient dans la carte graphique", "cabe na GPU", "可完全放入显卡"],
+  "часть на процессоре, но быстро (MoE)": ["partly on CPU, but fast (MoE)", "частина на процесорі, але швидко (MoE)", "en parte en CPU, pero rápido (MoE)", "teils auf der CPU, aber schnell (MoE)", "en partie sur le CPU, mais rapide (MoE)", "parte na CPU, mas rápido (MoE)", "部分在 CPU 上运行，但很快（MoE）"],
+  "частично на процессоре — медленнее": ["partly on CPU — slower", "частково на процесорі — повільніше", "en parte en CPU: más lento", "teils auf der CPU – langsamer", "en partie sur le CPU — plus lent", "parte na CPU — mais lento", "部分在 CPU 上运行——较慢"],
+  "Ищу свежие модели…": ["Looking for fresh models…", "Шукаю свіжі моделі…", "Buscando modelos nuevos…", "Suche neue Modelle…", "Recherche de nouveaux modèles…", "Procurando modelos novos…", "正在查找新模型…"],
+  "Загружаю подборку…": ["Loading the picks…", "Завантажую добірку…", "Cargando la selección…", "Lade die Auswahl…", "Chargement de la sélection…", "Carregando a seleção…", "正在加载精选…"],
+  "установлена": ["installed", "встановлена", "instalado", "installiert", "installé", "instalado", "已安装"],
+  "новая": ["new", "нова", "nuevo", "neu", "nouveau", "novo", "新"],
+  "Не удалось связаться с Hugging Face: {e}": ["Couldn't reach Hugging Face: {e}", "Не вдалося зв'язатися з Hugging Face: {e}", "No se pudo conectar con Hugging Face: {e}", "Hugging Face nicht erreichbar: {e}", "Impossible de joindre Hugging Face : {e}", "Não foi possível acessar o Hugging Face: {e}", "无法连接 Hugging Face：{e}"],
+  "Подходящих моделей не нашлось.": ["No suitable models found.", "Відповідних моделей не знайшлося.", "No se encontraron modelos adecuados.", "Keine passenden Modelle gefunden.", "Aucun modèle adapté trouvé.", "Nenhum modelo adequado encontrado.", "没有找到合适的模型。"],
+  "Новые модели без цензуры": ["New uncensored models", "Нові моделі без цензури", "Nuevos modelos sin censura", "Neue unzensierte Modelle", "Nouveaux modèles non censurés", "Novos modelos sem censura", "新的无审查模型"],
+  "Посмотреть": ["View", "Переглянути", "Ver", "Ansehen", "Voir", "Ver", "查看"],
+  "Скрыть": ["Hide", "Сховати", "Ocultar", "Ausblenden", "Masquer", "Ocultar", "隐藏"],
+  // ---- settings: tools, MCP
+  "Рабочая папка для файлов и команд": ["Working folder for files and commands", "Робоча тека для файлів і команд", "Carpeta de trabajo para archivos y comandos", "Arbeitsordner für Dateien und Befehle", "Dossier de travail pour fichiers et commandes", "Pasta de trabalho para arquivos e comandos", "文件和命令的工作文件夹"],
+  "Разрешить файлы вне рабочей папки": ["Allow files outside the working folder", "Дозволити файли поза робочою текою", "Permitir archivos fuera de la carpeta de trabajo", "Dateien außerhalb des Arbeitsordners erlauben", "Autoriser les fichiers hors du dossier de travail", "Permitir arquivos fora da pasta de trabalho", "允许访问工作文件夹之外的文件"],
+  "SearXNG URL (необязательно, вместо DuckDuckGo)": ["SearXNG URL (optional, instead of DuckDuckGo)", "SearXNG URL (необов'язково, замість DuckDuckGo)", "URL de SearXNG (opcional, en lugar de DuckDuckGo)", "SearXNG-URL (optional, statt DuckDuckGo)", "URL SearXNG (facultatif, à la place de DuckDuckGo)", "URL do SearXNG (opcional, em vez do DuckDuckGo)", "SearXNG 地址（可选，替代 DuckDuckGo）"],
+  "⚠ run_command даёт модели выполнять любые команды на компьютере. Включайте осознанно.": ["⚠ run_command lets the model run any command on your computer. Turn it on deliberately.", "⚠ run_command дає моделі виконувати будь-які команди на комп'ютері. Вмикайте свідомо.", "⚠ run_command permite al modelo ejecutar cualquier comando en tu equipo. Actívalo con cuidado.", "⚠ run_command erlaubt dem Modell, beliebige Befehle auf dem Computer auszuführen. Bewusst einschalten.", "⚠ run_command permet au modèle d'exécuter n'importe quelle commande sur l'ordinateur. À activer en connaissance de cause.", "⚠ run_command permite que o modelo execute qualquer comando no computador. Ative com cuidado.", "⚠ run_command 允许模型在电脑上执行任意命令，请谨慎开启。"],
+  "Формат как у Claude Desktop. Файл:": ["Same format as Claude Desktop. File:", "Формат як у Claude Desktop. Файл:", "Mismo formato que Claude Desktop. Archivo:", "Gleiches Format wie Claude Desktop. Datei:", "Même format que Claude Desktop. Fichier :", "Mesmo formato do Claude Desktop. Arquivo:", "格式与 Claude Desktop 相同。文件："],
+  "Сохранить и перезапустить": ["Save and restart", "Зберегти й перезапустити", "Guardar y reiniciar", "Speichern und neu starten", "Enregistrer et redémarrer", "Salvar e reiniciar", "保存并重启"],
+  "Серверов нет. Пример:": ["No servers. Example:", "Серверів немає. Приклад:", "No hay servidores. Ejemplo:", "Keine Server. Beispiel:", "Aucun serveur. Exemple :", "Nenhum servidor. Exemplo:", "没有服务器。示例："],
+  "Невалидный JSON: {e}": ["Invalid JSON: {e}", "Невалідний JSON: {e}", "JSON no válido: {e}", "Ungültiges JSON: {e}", "JSON invalide : {e}", "JSON inválido: {e}", "无效的 JSON：{e}"],
+  "Подключаюсь…": ["Connecting…", "Підключаюся…", "Conectando…", "Verbinde…", "Connexion…", "Conectando…", "正在连接…"],
+  // ---- settings: skills
+  "Инструкции для типовых задач, как в Claude. Модель сама подключает подходящий скилл, а вы можете вызвать любой через": ["Instructions for common tasks, like in Claude. The model picks a fitting skill itself, and you can call any of them with", "Інструкції для типових завдань, як у Claude. Модель сама підключає потрібний скіл, а ви можете викликати будь-який через", "Instrucciones para tareas habituales, como en Claude. El modelo elige el skill adecuado, y tú puedes llamar cualquiera con", "Anleitungen für typische Aufgaben, wie in Claude. Das Modell wählt den passenden Skill selbst, und du kannst jeden aufrufen mit", "Des instructions pour les tâches courantes, comme dans Claude. Le modèle choisit le bon skill, et vous pouvez en appeler un avec", "Instruções para tarefas comuns, como no Claude. O modelo escolhe o skill certo, e você pode chamar qualquer um com", "常见任务的说明，和 Claude 一样。模型会自动选用合适的技能，你也可以用"],
+  "в поле ввода. Формат совместим со скиллами Claude (папка с": ["in the message box. The format is compatible with Claude skills (a folder with", "у полі введення. Формат сумісний зі скілами Claude (тека з", "en el cuadro de texto. El formato es compatible con los skills de Claude (una carpeta con", "im Eingabefeld. Das Format ist mit Claude-Skills kompatibel (ein Ordner mit", "dans la zone de saisie. Le format est compatible avec les skills de Claude (un dossier avec", "na caixa de mensagem. O formato é compatível com os skills do Claude (uma pasta com", "在输入框中调用。格式与 Claude 技能兼容（包含"],
+  "Импорт…": ["Import…", "Імпорт…", "Importar…", "Importieren…", "Importer…", "Importar…", "导入…"],
+  "Создать": ["Create", "Створити", "Crear", "Erstellen", "Créer", "Criar", "新建"],
+  "Имя": ["Name", "Ім'я", "Nombre", "Name", "Nom", "Nome", "名称"],
+  "например, code-review": ["e.g. code-review", "наприклад, code-review", "p. ej., code-review", "z. B. code-review", "ex. code-review", "ex.: code-review", "例如 code-review"],
+  "Когда использовать": ["When to use", "Коли використовувати", "Cuándo usarlo", "Wann verwenden", "Quand l'utiliser", "Quando usar", "何时使用"],
+  "Описание: модель по нему решает, подключать ли скилл": ["Description: the model uses it to decide whether to load the skill", "Опис: модель за ним вирішує, чи підключати скіл", "Descripción: el modelo la usa para decidir si carga el skill", "Beschreibung: Daran entscheidet das Modell, ob es den Skill lädt", "Description : le modèle s'en sert pour décider de charger le skill", "Descrição: o modelo usa para decidir se carrega o skill", "描述：模型据此决定是否加载该技能"],
+  "Инструкции (Markdown)": ["Instructions (Markdown)", "Інструкції (Markdown)", "Instrucciones (Markdown)", "Anleitung (Markdown)", "Instructions (Markdown)", "Instruções (Markdown)", "说明（Markdown）"],
+  "Сохранить скилл": ["Save skill", "Зберегти скіл", "Guardar skill", "Skill speichern", "Enregistrer le skill", "Salvar skill", "保存技能"],
+  "Папка скиллов:": ["Skills folder:", "Тека скілів:", "Carpeta de skills:", "Skill-Ordner:", "Dossier des skills :", "Pasta de skills:", "技能文件夹："],
+  "без описания": ["no description", "без опису", "sin descripción", "ohne Beschreibung", "sans description", "sem descrição", "无描述"],
+  "файлов: {n}": ["files: {n}", "файлів: {n}", "archivos: {n}", "Dateien: {n}", "fichiers : {n}", "arquivos: {n}", "文件：{n}"],
+  "Изменить": ["Edit", "Змінити", "Editar", "Bearbeiten", "Modifier", "Editar", "编辑"],
+  "Включён": ["On", "Увімкнено", "Activado", "An", "Activé", "Ativado", "已启用"],
+  "Выключен": ["Off", "Вимкнено", "Desactivado", "Aus", "Désactivé", "Desativado", "已停用"],
+  "Скиллов пока нет — создайте или импортируйте .zip со скиллом Claude.": ["No skills yet — create one or import a .zip with a Claude skill.", "Скілів поки немає — створіть або імпортуйте .zip зі скілом Claude.", "Aún no hay skills: crea uno o importa un .zip con un skill de Claude.", "Noch keine Skills – erstelle einen oder importiere ein .zip mit einem Claude-Skill.", "Pas encore de skills — créez-en un ou importez un .zip de skill Claude.", "Ainda não há skills — crie um ou importe um .zip com um skill do Claude.", "还没有技能——新建一个，或导入包含 Claude 技能的 .zip。"],
+  "Скилл сохранён": ["Skill saved", "Скіл збережено", "Skill guardado", "Skill gespeichert", "Skill enregistré", "Skill salvo", "技能已保存"],
+  "Удалить скилл {name}?": ["Delete skill {name}?", "Видалити скіл {name}?", "¿Eliminar el skill {name}?", "Skill {name} löschen?", "Supprimer le skill {name} ?", "Excluir o skill {name}?", "删除技能 {name}？"],
+  "Папка скилла будет удалена с диска.": ["The skill folder will be deleted from disk.", "Теку скіла буде видалено з диска.", "La carpeta del skill se borrará del disco.", "Der Skill-Ordner wird von der Festplatte gelöscht.", "Le dossier du skill sera supprimé du disque.", "A pasta do skill será apagada do disco.", "技能文件夹将从磁盘删除。"],
+  "Скилл удалён": ["Skill deleted", "Скіл видалено", "Skill eliminado", "Skill gelöscht", "Skill supprimé", "Skill excluído", "技能已删除"],
+  "Импортировано: {names}": ["Imported: {names}", "Імпортовано: {names}", "Importado: {names}", "Importiert: {names}", "Importé : {names}", "Importado: {names}", "已导入：{names}"],
+  "Ничего не найдено": ["Nothing found", "Нічого не знайдено", "No se encontró nada", "Nichts gefunden", "Aucun résultat", "Nada encontrado", "未找到"],
+  "Скиллов нет — добавьте в Настройки → Скиллы": ["No skills — add some in Settings → Skills", "Скілів немає — додайте в Налаштування → Скіли", "No hay skills: añádelos en Ajustes → Skills", "Keine Skills – füge welche in Einstellungen → Skills hinzu", "Aucun skill — ajoutez-en dans Paramètres → Skills", "Nenhum skill — adicione em Configurações → Skills", "没有技能——请在 设置 → 技能 中添加"],
+  // ---- server messages
+  "Нужно имя модели": ["Model name required", "Потрібна назва моделі", "Falta el nombre del modelo", "Modellname fehlt", "Nom du modèle requis", "Nome do modelo obrigatório", "需要模型名称"],
+  "Это модель по умолчанию — сначала выберите другую": ["This is the default model — pick another one first", "Це модель за замовчуванням — спершу виберіть іншу", "Es el modelo predeterminado: elige otro primero", "Das ist das Standardmodell – wähle zuerst ein anderes", "C'est le modèle par défaut — choisissez-en d'abord un autre", "Este é o modelo padrão — escolha outro primeiro", "这是默认模型——请先选择其他模型"],
+  "Скилл не найден": ["Skill not found", "Скіл не знайдено", "Skill no encontrado", "Skill nicht gefunden", "Skill introuvable", "Skill não encontrado", "未找到技能"],
+  "Не удалось импортировать: {e}": ["Import failed: {e}", "Не вдалося імпортувати: {e}", "No se pudo importar: {e}", "Import fehlgeschlagen: {e}", "Échec de l'import : {e}", "Falha ao importar: {e}", "导入失败：{e}"],
+  "Пустое название": ["Empty name", "Порожня назва", "Nombre vacío", "Leerer Name", "Nom vide", "Nome vazio", "名称为空"],
+  "Не выбрана модель": ["No model selected", "Модель не вибрано", "No hay modelo seleccionado", "Kein Modell gewählt", "Aucun modèle choisi", "Nenhum modelo selecionado", "未选择模型"],
+  "локальная модель — обновлять неоткуда": ["local model — nothing to update from", "локальна модель — нема звідки оновлювати", "modelo local: no hay de dónde actualizar", "lokales Modell – keine Update-Quelle", "modèle local — aucune source de mise à jour", "modelo local — sem fonte de atualização", "本地模型——无处更新"],
+  "Обновлена {name}": ["Updated {name}", "Оновлено {name}", "Actualizado {name}", "{name} aktualisiert", "{name} mis à jour", "{name} atualizado", "已更新 {name}"],
+  "Удалена {name}: не использовалась {d} дн.": ["Deleted {name}: unused for {d} days", "Видалено {name}: не використовувалась {d} дн.", "Eliminado {name}: sin usar {d} días", "{name} gelöscht: {d} Tage ungenutzt", "{name} supprimé : inutilisé depuis {d} jours", "{name} excluído: sem uso há {d} dias", "已删除 {name}：{d} 天未使用"],
+  "Не удалось удалить {name}: {e}": ["Couldn't delete {name}: {e}", "Не вдалося видалити {name}: {e}", "No se pudo eliminar {name}: {e}", "{name} konnte nicht gelöscht werden: {e}", "Impossible de supprimer {name} : {e}", "Não foi possível excluir {name}: {e}", "无法删除 {name}：{e}"],
+};
+
+// ------------------------------------------------------------------ engine
+function detectLang(pref) {
+  if (pref && pref !== "auto" && LANGS[pref]) return pref;
+  const n = (navigator.language || "en").toLowerCase().slice(0, 2);
+  return LANGS[n] && n !== "au" ? n : "en";
+}
+let LANG = detectLang(localStorage.getItem("orin.lang"));
+const LIDX = () => LORDER.indexOf(LANG);
+const CYR = /[А-Яа-яЁё]/;
+const fill = (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)) : s;
+function t(key, vars) {
+  if (LANG === "ru") return fill(key, vars);
+  const row = D[key];
+  return fill(row ? row[LIDX()] : key, vars);
+}
+// pattern keys -> regexes; longer literal text first, so "{m} мин {s} с" wins over "{s} с"
+const PATTERNS = Object.keys(D).filter(k => k.includes("{"))
+  .sort((a, b) => b.replace(/\{\w+\}/g, "").length - a.replace(/\{\w+\}/g, "").length)
+  .map(k => {
+    const names = [...k.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    const re = new RegExp("^" + k.split(/\{\w+\}/).map(p => p.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("(.+?)") + "$");
+    return { k, re, names };
+  });
+function lookup(s) {
+  if (D[s]) return t(s);
+  const cap = s[0].toUpperCase() + s.slice(1);  // step names are shown lowercased
+  if (cap !== s && D[cap]) { const r = t(cap); return LANG === "de" ? r : r[0].toLowerCase() + r.slice(1); }
+  for (const p of PATTERNS) {
+    const m = s.match(p.re);
+    if (m) { const v = {}; p.names.forEach((n, i) => (v[n] = tr(m[i + 1]))); return t(p.k, v); }
+  }
+  return null;
+}
+// translate any string that may be composed of known pieces: "4,2 ГБ · 27B · использовалась вчера"
+function tr(s) {
+  if (LANG === "ru" || !s || !CYR.test(s)) return s;
+  if (s.includes("\n")) return s.split("\n").map(tr).join("\n");
+  const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/), core = m[2];
+  let r = lookup(core);
+  if (r == null && core.endsWith("…") && !D[core]) { const x = lookup(core.slice(0, -1)); if (x != null) r = x + "…"; }
+  if (r == null && /^[—·] /.test(core)) { const x = tr(core.slice(2)); if (x !== core.slice(2)) r = core.slice(0, 2) + x; }
+  if (r == null && /\s·\s|·\s|\s—\s/.test(core)) r = core.split(/(\s*·\s*|\s+—\s+)/).map(p => /^\s*[·—]\s*$/.test(p) || !p ? p : tr(p)).join("");
+  if (r == null && core.includes(", ")) { const parts = core.split(", "), out = parts.map(p => CYR.test(p) ? lookup(p) : p); if (out.every(x => x != null)) r = out.join(", "); }
+  return r == null ? s : m[1] + r + m[3];
+}
+// never touch what the user or the model wrote
+const SKIP = ".msg .text, .msg.user, pre, code, .tool .body, .tool .brief, script, style";
+const ATTRS = ["title", "placeholder", "aria-label"];
+function trNode(n) {
+  if (n.nodeType === 3) {
+    if (!CYR.test(n.data) || n.parentElement?.closest(SKIP)) return;
+    const r = tr(n.data); if (r !== n.data) n.data = r;
+  } else if (n.nodeType === 1) {
+    if (n.closest(SKIP)) return;
+    for (const a of ATTRS) { const v = n.getAttribute(a); if (v && CYR.test(v)) { const r = tr(v); if (r !== v) n.setAttribute(a, r); } }
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+      acceptNode: x => x.nodeType === 1 && x.matches(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    for (let x = w.nextNode(); x; x = w.nextNode()) {
+      if (x.nodeType === 3) { if (CYR.test(x.data)) { const r = tr(x.data); if (r !== x.data) x.data = r; } }
+      else for (const a of ATTRS) { const v = x.getAttribute(a); if (v && CYR.test(v)) { const r = tr(v); if (r !== v) x.setAttribute(a, r); } }
+    }
+  }
+}
+function startI18n() {
+  document.documentElement.lang = LANG;
+  if (LANG === "ru") return;
+  trNode(document.body);
+  new MutationObserver(list => {
+    for (const m of list) {
+      if (m.type === "characterData") trNode(m.target);
+      else if (m.type === "attributes") trNode(m.target);
+      else m.addedNodes.forEach(trNode);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}
+// called after settings load / save: switching language reloads the page once
+function applyLangSetting(pref) {
+  const want = pref || "auto";
+  if ((localStorage.getItem("orin.lang") || "auto") === want) return;
+  localStorage.setItem("orin.lang", want);
+  if (detectLang(want) !== LANG) location.reload();
+}
+startI18n();

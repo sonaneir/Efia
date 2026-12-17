@@ -31,6 +31,7 @@ DEFAULTS = {
     "system_prompt": DEFAULT_SYSTEM,
     "temperature": 0.7,
     "num_ctx": 32768,                # Ollama only: context window
+    "language": "auto",              # interface language; "auto" = follow Windows
     "think": False,                  # Ollama: reasoning off -> faster answers, nothing hidden to wait for
     "auto_update_models": True,      # Ollama: re-pull models once a day
     "auto_delete_days": 30,          # Ollama: delete models unused this many days (0 = never); default model is kept

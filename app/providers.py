@@ -86,6 +86,8 @@ async def stream_ollama(msgs, tools, s):
                     d = json.loads(line)
                     if d.get("error"):
                         raise ProviderError(d["error"])
+                    if d.get("done"):
+                        yield ("usage", {"prompt": d.get("prompt_eval_count", 0), "completion": d.get("eval_count", 0)})
                     msg = d.get("message") or {}
                     if msg.get("thinking"):
                         yield ("thinking", msg["thinking"])
@@ -131,7 +133,8 @@ async def stream_openai(msgs, tools, s):
     base = s["api_url"].rstrip("/")
     if not base.endswith("/v1"):
         base += "/v1"
-    body = {"model": s["model"], "messages": _to_openai(msgs), "stream": True, "temperature": s["temperature"]}
+    body = {"model": s["model"], "messages": _to_openai(msgs), "stream": True, "temperature": s["temperature"],
+            "stream_options": {"include_usage": True}}
     if tools:
         body["tools"] = tools
     calls = {}
@@ -146,6 +149,9 @@ async def stream_openai(msgs, tools, s):
                 if data == "[DONE]":
                     break
                 d = json.loads(data)
+                if d.get("usage"):
+                    u = d["usage"]
+                    yield ("usage", {"prompt": u.get("prompt_tokens", 0), "completion": u.get("completion_tokens", 0)})
                 if not d.get("choices"):
                     continue
                 delta = d["choices"][0].get("delta") or {}
