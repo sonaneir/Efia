@@ -1,0 +1,237 @@
+"""Catalog of fresh uncensored models, built live from Hugging Face.
+
+Every day it looks for GGUF models tagged abliterated / uncensored / heretic,
+keeps the trending recent ones (one per base model), picks a quantization that fits
+this PC's video memory, and offers them as `hf.co/<repo>:<quant>` for Ollama to pull.
+"""
+import asyncio
+import ctypes
+import json
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+
+import httpx
+
+from . import model_traits
+from .config import DATA
+
+FILE = DATA / "catalog.json"
+HF = "https://huggingface.co/api"
+SEARCHES = ("abliterated", "uncensored", "heretic")
+MAX_AGE_DAYS = 180
+SHARD = re.compile(r"-\d{5}-of-\d{5}", re.I)
+QUANT = re.compile(r"((?:UD-)?(?:IQ\d_[A-Z]+|Q\d_K_[A-Z]+|Q\d_K|Q\d_\d|BF16|F16))", re.I)
+# best quality first; Q4_K_M is the usual sweet spot, larger ones only if they fit easily
+QUALITY = ["Q5_K_M", "Q4_K_M", "UD-Q4_K_XL", "Q4_K_S", "IQ4_XS", "IQ4_NL", "UD-Q3_K_XL",
+           "Q3_K_L", "Q3_K_M", "IQ3_M", "IQ3_XXS", "Q3_K_S"]
+
+_hw = None
+_building = None
+
+
+def hardware():
+    """{'vram_gb', 'ram_gb', 'gpu'} — cached."""
+    global _hw
+    if _hw:
+        return _hw
+    vram, gpu = 0.0, ""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=0x08000000 if sys.platform == "win32" else 0).stdout
+        first = out.strip().splitlines()[0]
+        gpu, mb = [x.strip() for x in first.rsplit(",", 1)]
+        vram = int(mb) / 1024
+    except Exception:
+        pass
+    ram = 0.0
+    if sys.platform == "win32":
+        class MS(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                        ("avail", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
+                        ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+        ms = MS(); ms.l = ctypes.sizeof(MS)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+            ram = ms.total / 2**30
+    _hw = {"vram_gb": round(vram, 1), "ram_gb": round(ram, 1), "gpu": gpu}
+    return _hw
+
+
+def _base_of(m):
+    n = m["id"].split("/")[-1]
+    for t in m.get("tags", []):
+        if t.startswith("base_model:") and t.count(":") == 1:
+            n = t.split(":", 1)[1].split("/")[-1]
+            break
+    n = re.sub(r"(?i)^huihui-", "", n.lower())
+    return re.sub(r"[-_.](abliterated|uncensored|heretic|gguf|ud|gsq|rco|instruct|v\d+)(?=$|[-_.])", "", n)
+
+
+AUX = re.compile(r"(^|[/_-])(mtp|draft|dflash|eagle|mmproj|lora|imatrix|repair)([-_.]|$)", re.I)
+# rough bytes per parameter for a quant level, to throw out mislabeled/odd files
+BPP = [("Q8", 1.07), ("Q6", .82), ("Q5", .71), ("IQ4", .55), ("Q4", .6), ("IQ3", .45), ("Q3", .5), ("IQ2", .33), ("Q2", .38)]
+
+
+def _plausible(q, size, params_b):
+    if not params_b:
+        return True
+    per = next((v for k, v in BPP if k in q), None)
+    if not per:
+        return True
+    return size / (params_b * 1e9 * per) >= 0.6  # only weeds out drafts/adapters; real files can be bigger (vision, MTP)
+
+
+def pick_quant(files, hw, params_b=None):
+    """files: [(path, size)] of single-file GGUFs. Returns (quant, size_bytes, fit) or None."""
+    by_q = {}
+    for path, size in files:
+        fname = path.split("/")[-1]
+        m = QUANT.search(fname)
+        if m and not AUX.search(fname):
+            q = m.group(1).upper()
+            if not _plausible(q, size, params_b):
+                continue
+            if q not in by_q or "/" not in path:  # prefer files in the repo root
+                by_q[q] = size
+    budget = max(hw["vram_gb"] - 1.5, 0) * 2**30  # leave room for the context cache
+    spill = budget + hw["ram_gb"] * 0.5 * 2**30
+    ranked = [q for q in QUALITY if q in by_q]
+    for q in ranked:  # best quality that fits fully in video memory
+        if q != "Q5_K_M" or by_q[q] < budget * 0.8:
+            if by_q[q] <= budget:
+                return q, by_q[q], "gpu"
+    for q in ("Q4_K_M", "Q4_K_S", "IQ4_XS", "Q3_K_M", "IQ3_XXS"):  # runs, partly on CPU
+        if q in by_q and by_q[q] <= spill:
+            return q, by_q[q], "partial"
+    return None
+
+
+async def _search(c, term):
+    r = await c.get(f"{HF}/models", params={"search": term, "filter": "gguf", "sort": "trendingScore",
+                                            "direction": -1, "limit": 40})
+    r.raise_for_status()
+    return r.json()
+
+
+async def build():
+    hw = hardware()
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Orin"}) as c:
+        results = await asyncio.gather(*[_search(c, t) for t in SEARCHES], return_exceptions=True)
+        cands, now = {}, datetime.now(timezone.utc)
+        for res in results:
+            if isinstance(res, Exception):
+                continue
+            for m in res:
+                if m.get("pipeline_tag") not in (None, "text-generation", "image-text-to-text"):
+                    continue
+                try:
+                    age = (now - datetime.fromisoformat(m["createdAt"].replace("Z", "+00:00"))).days
+                except Exception:
+                    continue
+                if age > MAX_AGE_DAYS:
+                    continue
+                m["_base"] = _base_of(m)
+                cands[m["id"]] = m
+        # up to 6 repos per base model: the most trending one may only have split/odd files
+        ranked = sorted(cands.values(), key=lambda m: -m.get("trendingScore", 0))
+        bases = list(dict.fromkeys(m["_base"] for m in ranked))[:14]  # the 14 hottest base models
+        per_base, top = {}, []
+        for m in ranked:
+            if m["_base"] in bases and per_base.get(m["_base"], 0) < 6:
+                per_base[m["_base"]] = per_base.get(m["_base"], 0) + 1
+                top.append(m)
+
+        sem = asyncio.Semaphore(6)
+
+        async def detail(m):
+            async with sem:
+                try:
+                    r = await c.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
+                    r.raise_for_status()
+                except Exception:
+                    return None
+            # root files only: for `hf.co/<repo>:<quant>` Ollama looks there, and nested ones are often experiments
+            files = [(f["path"], f.get("size", 0)) for f in r.json()
+                     if f.get("type") == "file" and f["path"].lower().endswith(".gguf") and "/" not in f["path"]
+                     and "mmproj" not in f["path"].lower() and not SHARD.search(f["path"])]
+            pick = pick_quant(files, hw, model_traits._billions(m["id"])[0])
+            if not pick:
+                return None
+            q, size, fit = pick
+            total, active = model_traits._billions(m["id"])
+            if fit == "partial" and active and active <= 12:
+                fit = "moe"  # only a few experts are active per token: runs fine half on the CPU
+            d = model_traits.describe(m["id"], hf_tags=m.get("tags"), pipeline=m.get("pipeline_tag") or "")
+            if "без цензуры" not in d["tags"]:
+                d["tags"].insert(0, "без цензуры")
+            return {"repo": m["id"], "base": m["_base"], "pull": f"hf.co/{m['id']}:{q}", "quant": q, "size": size, "fit": fit,
+                    "created": m["createdAt"][:10], "downloads": m.get("downloads", 0), "likes": m.get("likes", 0),
+                    "trending": m.get("trendingScore", 0), **d}
+
+        found = [x for x in await asyncio.gather(*[detail(m) for m in top]) if x]
+    items, bases = [], set()
+    for x in sorted(found, key=lambda x: -x["trending"]):  # one per base model: the most trending that works
+        if x["base"] not in bases:
+            bases.add(x["base"]); items.append(x)
+    # fits the GPU first; tiny models (<6B) after the capable ones; then by popularity
+    items.sort(key=lambda x: (x["fit"] == "partial", (model_traits._billions(x["repo"])[0] or 99) < 6, -x["trending"]))
+    data = _load()
+    data.update({"fetched": time.time(), "items": items[:10], "hw": hw})
+    _save(data)
+    return data
+
+
+def _load():
+    try:
+        return json.loads(FILE.read_text("utf-8"))
+    except Exception:
+        return {"fetched": 0, "items": [], "seen": [], "last_notice": 0}
+
+
+def _save(d):
+    FILE.write_text(json.dumps(d, ensure_ascii=False, indent=2), "utf-8")
+
+
+async def get(force=False):
+    """Cached for a day; rebuilt in the background-safe way (one build at a time)."""
+    global _building
+    d = _load()
+    if force or time.time() - d.get("fetched", 0) > 86400:
+        if _building is None or _building.done():
+            _building = asyncio.create_task(build())
+        try:
+            d = await asyncio.shield(_building)
+        except Exception as e:
+            d = {**_load(), "error": f"{type(e).__name__}: {e}"}
+    return d
+
+
+def _installed_repo(names, repo):
+    r = repo.lower()
+    return any(n.lower().startswith(f"hf.co/{r}:") or n.lower() == f"hf.co/{r}" for n in names)
+
+
+async def suggestions(installed, force=False):
+    d = await get(force)
+    items = [{**x, "installed": _installed_repo(installed, x["repo"]),
+              "new": x["repo"] not in d.get("seen", [])} for x in d.get("items", [])]
+    return {"items": items, "hw": d.get("hw") or hardware(), "fetched": d.get("fetched", 0), "error": d.get("error")}
+
+
+async def notice(installed, every_days=3):
+    """New models worth telling the user about, at most once every few days."""
+    d = _load()
+    if time.time() - d.get("last_notice", 0) < every_days * 86400:
+        return []
+    s = await suggestions(installed)
+    return [x for x in s["items"] if x["new"] and not x["installed"] and x["fit"] != "partial"][:3]
+
+
+def mark_seen():
+    d = _load()
+    d["seen"] = sorted(set(d.get("seen", [])) | {x["repo"] for x in d.get("items", [])})
+    d["last_notice"] = time.time()
+    _save(d)

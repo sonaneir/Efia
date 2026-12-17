@@ -1,0 +1,336 @@
+"""HTTP API + static UI."""
+import asyncio
+import json
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import agent, catalog, models_manager, providers, skills
+from .config import (CHATS, MCP_FILE, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
+                     save_settings)
+from .mcp_manager import manager
+
+STATIC = ROOT / "static"
+running: dict[str, asyncio.Event] = {}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    asyncio.create_task(manager.reload())
+    models_manager.busy = lambda: bool(running)
+    asyncio.create_task(models_manager.maintenance_loop())
+    yield
+    await manager.shutdown()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_cache(request, call_next):
+    resp = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+# ---------------------------------------------------------------- settings / models
+@app.get("/api/settings")
+def get_settings():
+    return load_settings()
+
+
+@app.post("/api/settings")
+async def post_settings(req: Request):
+    return save_settings(await req.json())
+
+
+@app.get("/api/models")
+async def models():
+    """All models from both sources: local (Ollama) and API (OpenAI-compatible)."""
+    s = load_settings()
+    out, errors = [], []
+    local, api = await asyncio.gather(models_manager.list_models(s), providers.list_api_models(s),
+                                      return_exceptions=True)
+    if isinstance(local, Exception):
+        errors.append(f"Ollama: {type(local).__name__}: {local}")
+    else:
+        out += [{"id": m["name"], "source": "local", "summary": m["summary"], "tags": m["tags"],
+                 "params": m["params"], "size": m["size"], "same_as": m.get("same_as")} for m in local]
+    if isinstance(api, Exception):
+        errors.append(f"API: {type(api).__name__}: {api}")
+    else:
+        from .model_traits import describe
+        out += [{"id": providers.API_PREFIX + i, "source": "api", **describe(i)} for i in api]
+    return {"models": out, "error": "; ".join(errors) if errors and not out else ""}
+
+
+@app.get("/api/catalog")
+async def get_catalog(force: bool = False):
+    installed = []
+    try:
+        installed = [m["name"] for m in await models_manager.list_models()]
+    except Exception:
+        pass
+    return await catalog.suggestions(installed, force)
+
+
+@app.get("/api/catalog/notice")
+async def catalog_notice():
+    if not load_settings().get("suggest_models"):
+        return {"items": []}
+    try:
+        installed = [m["name"] for m in await models_manager.list_models()]
+        return {"items": await catalog.notice(installed)}
+    except Exception:
+        return {"items": []}
+
+
+@app.post("/api/catalog/seen")
+def catalog_seen():
+    catalog.mark_seen()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- Ollama models
+@app.get("/api/ollama/models")
+async def ollama_models():
+    s = load_settings()
+    try:
+        models = await models_manager.list_models(s)
+    except Exception as e:
+        return {"models": [], "error": f"{type(e).__name__}: {e}", "log": models_manager.recent_log()}
+    # downloads of models not installed yet
+    pending = [{"name": n, "job": j} for n, j in models_manager.jobs.items()
+               if n not in {m["name"] for m in models} and j.get("status") in ("queued", "pulling", "error")]
+    return {"models": models, "pending": pending, "log": models_manager.recent_log()}
+
+
+@app.post("/api/ollama/pull")
+async def ollama_pull(req: Request):
+    name = (await req.json()).get("name", "").strip()
+    if not name:
+        raise HTTPException(400, "Нужно имя модели")
+    asyncio.create_task(models_manager.pull_model(name))
+    return {"ok": True}
+
+
+@app.post("/api/ollama/delete")
+async def ollama_delete(req: Request):
+    name = (await req.json()).get("name", "")
+    s = load_settings()
+    if name == s.get("model"):
+        raise HTTPException(400, "Это модель по умолчанию — сначала выберите другую")
+    try:
+        await models_manager.delete_model(name, s)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/ollama/maintenance")
+async def ollama_maintenance():
+    asyncio.create_task(models_manager.maintenance(force=True))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- MCP / skills
+@app.get("/api/mcp")
+def mcp_status():
+    return {"config": load_mcp_config(), "path": str(MCP_FILE), "servers": manager.status()}
+
+
+@app.post("/api/mcp")
+async def mcp_save(req: Request):
+    try:
+        save_mcp_config(await req.json())
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    await manager.reload()
+    return mcp_status()
+
+
+@app.post("/api/mcp/reload")
+async def mcp_reload():
+    await manager.reload()
+    return mcp_status()
+
+
+@app.get("/api/skills")
+def get_skills():
+    return {"skills": skills.list_skills(include_disabled=True), "path": str(SKILLS)}
+
+
+@app.get("/api/skills/{name}")
+def get_skill_raw(name: str):
+    d = skills.raw(name)
+    if not d:
+        raise HTTPException(404, "Скилл не найден")
+    return d
+
+
+@app.post("/api/skills")
+async def save_skill(req: Request):
+    b = await req.json()
+    try:
+        name = skills.save(b.get("name", ""), b.get("description", ""), b.get("body", ""), b.get("old_name"))
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))
+    return {"name": name}
+
+
+@app.post("/api/skills/import")
+async def import_skill(req: Request):
+    b = await req.json()
+    try:
+        return {"names": skills.import_file(b.get("filename", ""), b.get("data", ""))}
+    except Exception as e:
+        raise HTTPException(400, f"Не удалось импортировать: {e}")
+
+
+@app.post("/api/skills/{name}/toggle")
+async def toggle_skill(name: str, req: Request):
+    on = (await req.json()).get("enabled", True)
+    off = set(load_settings().get("disabled_skills", []))
+    off.discard(name) if on else off.add(name)
+    save_settings({"disabled_skills": sorted(off)})
+    return {"ok": True}
+
+
+@app.delete("/api/skills/{name}")
+def delete_skill(name: str):
+    skills.delete(name)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- chats
+def _path(cid):
+    if not cid.replace("-", "").isalnum():
+        raise HTTPException(400, "bad id")
+    return CHATS / f"{cid}.json"
+
+
+def _load(cid):
+    p = _path(cid)
+    if not p.exists():
+        raise HTTPException(404, "chat not found")
+    return json.loads(p.read_text("utf-8"))
+
+
+def _save(chat):
+    chat["updated"] = time.time()
+    _path(chat["id"]).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+
+
+@app.get("/api/chats")
+def list_chats():
+    out = []
+    for p in CHATS.glob("*.json"):
+        try:
+            c = json.loads(p.read_text("utf-8"))
+            out.append({"id": c["id"], "title": c.get("title", ""), "updated": c.get("updated", 0)})
+        except Exception:
+            pass
+    return sorted(out, key=lambda c: -c["updated"])
+
+
+@app.post("/api/chats")
+def new_chat():
+    c = {"id": uuid.uuid4().hex[:16], "title": "Новый чат", "messages": [], "created": time.time()}
+    _save(c)
+    return c
+
+
+@app.get("/api/chats/{cid}")
+def get_chat(cid: str):
+    return _load(cid)
+
+
+@app.delete("/api/chats/{cid}")
+def del_chat(cid: str):
+    _path(cid).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.post("/api/chats/{cid}/stop")
+def stop(cid: str):
+    if cid in running:
+        running[cid].set()
+    return {"ok": True}
+
+
+@app.post("/api/chats/{cid}/send")
+async def send(cid: str, req: Request):
+    body = await req.json()
+    chat = _load(cid)
+    s = load_settings()
+    if body.get("model"):
+        s["model"] = body["model"]
+    if not s["model"]:
+        raise HTTPException(400, "Не выбрана модель")
+    if body.get("regenerate"):
+        # drop everything after the last user message
+        while chat["messages"] and chat["messages"][-1]["role"] != "user":
+            chat["messages"].pop()
+    else:
+        msg = {"role": "user", "content": body.get("content", "")}
+        if body.get("images"):
+            msg["images"] = body["images"]
+        chat["messages"].append(msg)
+        # skills the user called with /name (or named): load them up front, like Claude does,
+        # recorded as a normal use_skill step so the chat shows it and the model sees it
+        loaded = {m.get("content", "").split("\n", 1)[0] for m in chat["messages"] if m.get("name") == "use_skill"}
+        for name in dict.fromkeys((body.get("skills") or []) + skills.mentioned(msg["content"])):
+            if f"# Скилл: {name}" in loaded:
+                continue
+            cid_ = "call_skill_" + uuid.uuid4().hex[:8]
+            chat["messages"].append({"role": "assistant", "content": "", "tool_calls": [{
+                "id": cid_, "type": "function",
+                "function": {"name": "use_skill", "arguments": json.dumps({"name": name}, ensure_ascii=False)}}]})
+            chat["messages"].append({"role": "tool", "tool_call_id": cid_, "name": "use_skill",
+                                     "content": skills.get_skill(name)})
+    if chat.get("title") in ("", "Новый чат") and chat["messages"]:
+        first = chat["messages"][0].get("content", "").strip().replace("\n", " ")
+        chat["title"] = (first[:50] + "…") if len(first) > 50 else (first or "Новый чат")
+    chat["model"] = s["model"]
+    _save(chat)
+    if not s["model"].startswith(providers.API_PREFIX):
+        models_manager.mark_used(s["model"])
+
+    q: asyncio.Queue = asyncio.Queue()
+    cancel = asyncio.Event()
+    running[cid] = cancel
+
+    async def work():
+        try:
+            await agent.run_turn(chat, s, q.put_nowait, cancel)
+        except Exception as e:
+            q.put_nowait({"type": "error", "text": f"{type(e).__name__}: {e}"})
+        finally:
+            _save(chat)
+            running.pop(cid, None)
+            q.put_nowait({"type": "done", "title": chat["title"]})
+
+    task = asyncio.create_task(work())
+
+    async def events():
+        try:
+            while True:
+                ev = await q.get()
+                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+                if ev["type"] == "done":
+                    break
+        finally:
+            cancel.set()  # client went away -> stop generating; work() still saves the chat
+
+    return StreamingResponse(events(), media_type="text/event-stream")

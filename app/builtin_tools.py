@@ -1,0 +1,177 @@
+"""Built-in tools: web search, page fetch, files, shell."""
+import asyncio
+import base64
+import os
+import re
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+import httpx
+from bs4 import BeautifulSoup
+
+from .config import SKILLS
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
+def _fn(name, desc, props, required=()):
+    return {"type": "function", "function": {
+        "name": name, "description": desc,
+        "parameters": {"type": "object", "properties": props, "required": list(required)}}}
+
+
+SCHEMAS = {
+    "web_search": _fn("web_search", "Поиск в интернете. Возвращает заголовки, ссылки и сниппеты.",
+                      {"query": {"type": "string"}, "max_results": {"type": "integer", "description": "по умолчанию 8"}},
+                      ["query"]),
+    "fetch_url": _fn("fetch_url", "Скачать веб-страницу и вернуть её основной текст (или сырой текст для не-HTML).",
+                     {"url": {"type": "string"}}, ["url"]),
+    "list_dir": _fn("list_dir", "Список файлов в папке (относительно рабочей папки или абсолютный путь).",
+                    {"path": {"type": "string", "description": "по умолчанию '.'"}}),
+    "read_file": _fn("read_file", "Прочитать текстовый файл.", {"path": {"type": "string"}}, ["path"]),
+    "write_file": _fn("write_file", "Создать или перезаписать текстовый файл в рабочей папке.",
+                      {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    "run_command": _fn("run_command", "Выполнить команду оболочки (PowerShell на Windows) в рабочей папке. Таймаут 120 c.",
+                       {"command": {"type": "string"}}, ["command"]),
+}
+
+
+# ------------------------------------------------------------------ web
+async def _duckduckgo(c, query, n):
+    r = await c.post("https://html.duckduckgo.com/html/", data={"q": query})
+    soup = BeautifulSoup(r.text, "html.parser")
+    items = []
+    for res in soup.select(".result"):
+        a = res.select_one("a.result__a")
+        if not a:
+            continue
+        href = a.get("href", "")
+        if "uddg=" in href:
+            href = unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
+        if "duckduckgo.com/y.js" in href:  # ads
+            continue
+        sn = res.select_one(".result__snippet")
+        items.append((a.get_text(" ", strip=True), href, sn.get_text(" ", strip=True) if sn else ""))
+    return items[:n]
+
+
+def _bing_url(href):
+    # bing.com/ck/a?...&u=a1<base64url> -> real URL
+    if "bing.com/ck/" in href:
+        u = parse_qs(urlparse(href).query).get("u", [""])[0]
+        if u.startswith("a1"):
+            b = u[2:] + "=" * (-len(u[2:]) % 4)
+            try:
+                return base64.urlsafe_b64decode(b).decode("utf-8")
+            except Exception:
+                pass
+    return href
+
+
+async def _bing(c, query, n):
+    r = await c.get("https://www.bing.com/search", params={"q": query, "count": max(n, 10)})
+    soup = BeautifulSoup(r.text, "html.parser")
+    items = []
+    for li in soup.select("li.b_algo"):
+        a = li.select_one("h2 a")
+        if not a:
+            continue
+        sn = li.select_one(".b_caption p") or li.select_one("p")
+        items.append((a.get_text(" ", strip=True), _bing_url(a.get("href", "")), sn.get_text(" ", strip=True) if sn else ""))
+    return items[:n]
+
+
+async def web_search(s, query, max_results=8):
+    max_results = int(max_results or 8)
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": UA}) as c:
+        if s.get("searxng_url"):
+            r = await c.get(s["searxng_url"].rstrip("/") + "/search", params={"q": query, "format": "json"})
+            r.raise_for_status()
+            res = r.json().get("results", [])[:max_results]
+            items = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in res]
+        else:
+            items = []
+            for engine in (_duckduckgo, _bing):  # DDG often answers bots with a captcha -> fall back
+                try:
+                    items = await engine(c, query, max_results)
+                except Exception:
+                    items = []
+                if items:
+                    break
+    if not items:
+        return "Ничего не найдено."
+    return "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
+
+
+async def fetch_url(s, url):
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": UA}) as c:
+        r = await c.get(url)
+    ctype = r.headers.get("content-type", "")
+    head = f"URL: {r.url}\nHTTP {r.status_code}\n\n"
+    if "html" not in ctype:
+        if ctype.startswith(("text/", "application/json", "application/xml")):
+            return head + r.text
+        return head + f"(бинарный контент: {ctype}, {len(r.content)} байт)"
+    soup = BeautifulSoup(r.text, "html.parser")
+    for t in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "aside", "form", "iframe"]):
+        t.decompose()
+    title = soup.title.get_text(strip=True) if soup.title else ""
+    main = soup.find("article") or soup.find("main") or soup.body or soup
+    text = main.get_text("\n", strip=True)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return head + f"# {title}\n\n{text}"
+
+
+# ------------------------------------------------------------------ files
+def _resolve(s, path, write=False):
+    ws = Path(s["workspace"]).resolve()
+    ws.mkdir(parents=True, exist_ok=True)
+    p = Path(path or ".")
+    p = (p if p.is_absolute() else ws / p).resolve()
+    if s.get("allow_outside_workspace"):
+        return p
+    roots = [ws] if write else [ws, SKILLS.resolve()]
+    if not any(p == r or r in p.parents for r in roots):
+        raise PermissionError(f"Путь вне рабочей папки запрещён настройками: {p}")
+    return p
+
+
+async def list_dir(s, path="."):
+    p = _resolve(s, path)
+    rows = []
+    for e in sorted(p.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))[:500]:
+        rows.append(f"{'[DIR] ' if e.is_dir() else ''}{e.name}" + ("" if e.is_dir() else f"  ({e.stat().st_size} B)"))
+    return f"{p}\n" + ("\n".join(rows) or "(пусто)")
+
+
+async def read_file(s, path):
+    return _resolve(s, path).read_text("utf-8", errors="replace")
+
+
+async def write_file(s, path, content):
+    p = _resolve(s, path, write=True)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, "utf-8")
+    return f"Записано {len(content)} символов в {p}"
+
+
+async def run_command(s, command):
+    ws = Path(s["workspace"])
+    ws.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        args = ["powershell", "-NoProfile", "-NonInteractive", "-Command", command]
+    else:
+        args = ["/bin/sh", "-c", command]
+    proc = await asyncio.create_subprocess_exec(
+        *args, cwd=ws, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 120)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return "Таймаут 120 c — процесс остановлен."
+    return f"exit code {proc.returncode}\n" + out.decode("utf-8", errors="replace")
+
+
+FUNCS = {f.__name__: f for f in (web_search, fetch_url, list_dir, read_file, write_file, run_command)}
