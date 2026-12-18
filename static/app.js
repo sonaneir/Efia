@@ -376,6 +376,11 @@ const PHASE = {
   web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
 };
+// animations run on one shared clock: if an element is re-created or moved, it continues
+// from the same point instead of jumping back to the start
+function syncAnim(el) {
+  for (const a of el.getAnimations({ subtree: true })) a.startTime = 0;
+}
 function liveStatus(block) {
   const el = document.createElement("div"); el.className = "live";
   el.innerHTML = `<span class="live-spin"></span><span class="live-text"></span><span class="live-time">0 с</span>`;
@@ -386,7 +391,7 @@ function liveStatus(block) {
     el.querySelector(".live-text").textContent = (PHASE[phase] || "Работает") + (detail ? ` · ${detail}` : "") + "…";
     el.querySelector(".live-time").textContent = fmtSecs((performance.now() - t0) / 1000);
   };
-  const timer = setInterval(paint, 250); paint();
+  const timer = setInterval(paint, 250); paint(); syncAnim(el);
   return {
     on(ev) {
       if (ev.type === "status") phase = ev.phase;
@@ -397,8 +402,9 @@ function liveStatus(block) {
       } else if (ev.type === "tool_end") { phase = "thinking"; detail = ""; }
       else if (ev.type === "assistant_start" && phase !== "loading") { phase = "thinking"; detail = ""; }
       else if (ev.type === "text") { phase = "writing"; detail = ""; }
-      block.append(el);  // keep it under the latest content
-      paint();
+      // keep it under the latest content; moving a node restarts its CSS animations, so only when needed
+      if (block.lastElementChild !== el) { block.append(el); syncAnim(el); }
+      if (ev.type !== "text") paint();
     },
     elapsed: () => (performance.now() - t0) / 1000,
     stop() { clearInterval(timer); el.remove(); },
