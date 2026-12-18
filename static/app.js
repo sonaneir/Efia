@@ -274,10 +274,30 @@ function textEl(block) {
   if (!t || !t.classList.contains("text")) { t = document.createElement("div"); t.className = "text md"; t.dataset.raw = ""; block.append(t); }
   return t;
 }
+// auto-scroll follows the answer only while the user is at the bottom; scrolling up stops it
+// until they come back down (or press the ↓ button)
+let stickBottom = true;
+const atBottom = b => b.scrollHeight - b.scrollTop - b.clientHeight < 40;
 function scrollDown(force) {
   const b = $("#messages");
-  if (force || b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight;
+  if (force) stickBottom = true;
+  if (stickBottom) b.scrollTop = b.scrollHeight;
+  updateJump();
 }
+function updateJump() {
+  const b = $("#messages");
+  $("#jumpDown").hidden = atBottom(b) || b.scrollHeight <= b.clientHeight;
+}
+(() => {
+  const b = $("#messages");
+  const up = () => { if (!atBottom(b)) stickBottom = false; };
+  b.addEventListener("wheel", e => { if (e.deltaY < 0) stickBottom = false; }, { passive: true });
+  b.addEventListener("touchmove", up, { passive: true });
+  b.addEventListener("mousedown", e => { if (e.offsetX > b.clientWidth) setTimeout(up, 0); });  // scrollbar drag
+  b.addEventListener("keydown", e => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) stickBottom = false; });
+  b.addEventListener("scroll", () => { if (atBottom(b)) stickBottom = true; else if (!streaming) stickBottom = false; updateJump(); }, { passive: true });
+  $("#jumpDown").onclick = () => { stickBottom = true; b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); };
+})();
 async function copyText(text) {
   try { if (window.pywebview?.api?.copy && await window.pywebview.api.copy(text)) return true; } catch {}
   try { await navigator.clipboard.writeText(text); return true; } catch {}
