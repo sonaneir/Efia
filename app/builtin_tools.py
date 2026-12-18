@@ -26,7 +26,7 @@ def proxy_of(s):
         return None
     if p.lower() == "tor":  # built-in Tor (app/tor.py)
         from . import tor
-        return tor.URL
+        return tor.fresh_url()
     if "://" not in p:
         p = "http://" + p
     return p.replace("socks5h://", "socks5://", 1)

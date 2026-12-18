@@ -84,6 +84,10 @@ async def stream_ollama(msgs, tools, s):
     # explicit false matters: reasoning models (qwen3 etc.) think by default otherwise
     body["think"] = bool(s.get("think"))
 
+    from . import models_manager
+    if s["model"] not in models_manager.session_models:  # another model of Orin's in memory: free it first
+        await models_manager.activate(s["model"], preload=False, s=s)
+    models_manager.session_models.add(s["model"])
     async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10)) as c:
         for attempt in range(2):
             async with c.stream("POST", f"{base}/api/chat", json=body, headers=_headers(s)) as r:
@@ -101,7 +105,9 @@ async def stream_ollama(msgs, tools, s):
                     if d.get("error"):
                         raise ProviderError(d["error"])
                     if d.get("done"):
-                        yield ("usage", {"prompt": d.get("prompt_eval_count", 0), "completion": d.get("eval_count", 0)})
+                        yield ("usage", {"prompt": d.get("prompt_eval_count", 0), "completion": d.get("eval_count", 0),
+                                         "tps": round(d["eval_count"] / d["eval_duration"] * 1e9, 1)
+                                         if d.get("eval_count") and d.get("eval_duration") else None})
                     msg = d.get("message") or {}
                     if msg.get("thinking"):
                         yield ("thinking", msg["thinking"])

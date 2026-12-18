@@ -16,12 +16,17 @@ const TOOL_LABELS = {
 const PIN_ICON = '<svg class="pin" viewBox="0 0 16 16" width="12" height="12"><path d="M9.5 2.5l4 4-2 1-2.5 2.5.5 3-1.5 1.5-3-3L2.5 14 2 13.5l2.5-2.5-3-3L3 6.5l3 .5L8.5 4.5z" fill="currentColor"/></svg>';
 let chatCache = [];
 async function loadChats() {
-  chatCache = await api("/api/chats");
+  const q = $("#chatSearch").value.trim();
+  chatCache = await api("/api/chats" + (q ? "?q=" + encodeURIComponent(q) : ""));
   const row = c => `
-    <div class="chat-item ${c.id === currentId ? "active" : ""}" data-id="${c.id}">
-      ${c.pinned ? PIN_ICON : ""}<span class="ct">${escapeHtml(c.title || "Без названия")}</span>
+    <div class="chat-item ${c.id === currentId ? "active" : ""} ${c.snippet ? "has-snip" : ""}" data-id="${c.id}">
+      ${c.pinned ? PIN_ICON : ""}<span class="ct">${escapeHtml(c.title || "Без названия")}${c.snippet ? `<small>${escapeHtml(c.snippet)}</small>` : ""}</span>
       <button class="more" title="Ещё">⋯</button>
     </div>`;
+  if (q) {
+    $("#chatList").innerHTML = `<div class="side-label">Найдено: ${chatCache.length}</div>` + (chatCache.map(row).join("") || `<div class="side-empty">Ничего не нашлось</div>`);
+    return;
+  }
   const pinned = chatCache.filter(c => c.pinned), rest = chatCache.filter(c => !c.pinned);
   $("#chatList").innerHTML = (pinned.length ? `<div class="side-label">Закреплённые</div>${pinned.map(row).join("")}` : "") +
     `<div class="side-label">Чаты</div>${rest.map(row).join("")}`;
@@ -41,6 +46,19 @@ $("#chatList").addEventListener("click", e => {
   }
   openChat(item.dataset.id);
 });
+let searchTimer = null;
+$("#chatSearch").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadChats, 200); });
+$("#chatSearch").addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.preventDefault(); e.target.value = ""; loadChats(); $("#input").focus(); }
+  if (e.key === "Enter") { const first = document.querySelector(".chat-item"); if (first) openChat(first.dataset.id); }
+});
+// shortcuts: Ctrl+N new chat, Ctrl+K search chats
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || document.querySelector("dialog[open]")) return;
+  const k = e.key.toLowerCase();
+  if (k === "n" || k === "т") { e.preventDefault(); $("#newChat").click(); }
+  if (k === "k" || k === "л") { e.preventDefault(); $("#chatSearch").focus(); $("#chatSearch").select(); }
+});
 $("#chatList").addEventListener("dblclick", e => { const item = e.target.closest(".chat-item"); if (item) renameChat(item.dataset.id); });
 document.addEventListener("click", e => { if (!e.target.closest("#chatMenu")) closeChatMenu(); });
 $("#chatMenu").onclick = async e => {
@@ -48,6 +66,11 @@ $("#chatMenu").onclick = async e => {
   const id = menuChat, c = chatCache.find(x => x.id === id); closeChatMenu();
   if (b.dataset.cm === "pin") { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ pinned: !c?.pinned }) }); loadChats(); }
   if (b.dataset.cm === "rename") renameChat(id);
+  if (b.dataset.cm === "export") {
+    const r = await api(`/api/chats/${id}/export`, { method: "POST" });
+    toast("Сохранено в «Загрузки»: " + r.path.split(/[\\/]/).pop());
+    api("/api/open-folder", { method: "POST", body: JSON.stringify({ path: r.path }) });
+  }
   if (b.dataset.cm === "delete") {
     if (!(await uiConfirm("Удалить чат?", "История этого чата исчезнет навсегда.", "Удалить"))) return;
     await api(`/api/chats/${id}`, { method: "DELETE" });
@@ -57,7 +80,7 @@ $("#chatMenu").onclick = async e => {
 };
 function renameChat(id) {
   const item = document.querySelector(`.chat-item[data-id="${id}"]`); if (!item) return;
-  const span = item.querySelector(".ct"), old = span.textContent;
+  const span = item.querySelector(".ct"), old = chatCache.find(x => x.id === id)?.title ?? span.textContent;
   item.classList.add("editing");
   const inp = document.createElement("input"); inp.className = "chat-rename"; inp.value = old; span.replaceWith(inp);
   inp.focus(); inp.select();
@@ -73,12 +96,25 @@ function renameChat(id) {
 }
 $("#newChat").onclick = () => { if (streaming) return; currentId = null; renderCtx(null); renderChat({ messages: [] }); selectDefaultModel(); loadChats(); $("#input").focus(); };
 
+// switching chats/models: the previous model leaves RAM/VRAM, the new one warms up (after a short pause,
+// so flicking through chats doesn't reload anything)
+let activateTimer = null, lastActivated = null;
+function activateModel(name) {
+  clearTimeout(activateTimer);
+  if (!name || name === lastActivated) return;
+  activateTimer = setTimeout(() => {
+    if (streaming) return;
+    lastActivated = name;
+    api("/api/models/activate", { method: "POST", body: JSON.stringify({ model: name }) }).catch(() => {});
+  }, 1500);
+}
 async function openChat(id) {
   if (streaming) return;
   currentId = id;
   const chat = await api(`/api/chats/${id}`);
   renderChat(chat); renderCtx(chat.usage);
   if (chat.model && [...$("#modelSelect").options].some(o => o.value === chat.model)) $("#modelSelect").value = chat.model;
+  activateModel($("#modelSelect").value);
   loadChats();
 }
 
@@ -147,10 +183,39 @@ function toast(text, kind = "") {
 }
 function userEl(m) {
   const d = document.createElement("div"); d.className = "msg user";
+  d.dataset.raw = m.content || "";
   d.innerHTML = (m.images || []).map(src => `<img class="thumb" src="${src}">`).join("") +
-    `<div class="bubble">${escapeHtml(m.content || "")}</div>`;
+    `<div class="bubble">${escapeHtml(m.content || "")}</div>` +
+    `<div class="u-actions"><button class="ghost small" data-u="copy">Копировать</button><button class="ghost small" data-u="edit">Изменить</button></div>`;
   return d;
 }
+// edit a sent message, like in Claude: the chat continues from the edited message
+$("#messages").addEventListener("click", e => {
+  const b = e.target.closest("[data-u]"); if (!b) return;
+  const msg = b.closest(".msg.user");
+  if (b.dataset.u === "copy") { copyText(msg.dataset.raw).then(ok => copiedFeedback(b, ok, "Копировать")); return; }
+  if (streaming || msg.classList.contains("editing")) return;
+  msg.classList.add("editing");
+  const bubble = msg.querySelector(".bubble"), acts = msg.querySelector(".u-actions");
+  bubble.hidden = acts.hidden = true;
+  const box = document.createElement("div"); box.className = "u-edit";
+  box.innerHTML = `<textarea rows="3"></textarea><div class="row-btns"><button class="ghost small" data-e="cancel">Отмена</button><button class="primary small" data-e="save">Отправить</button></div>`;
+  const ta = box.querySelector("textarea"); ta.value = msg.dataset.raw;
+  msg.append(box); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.style.height = Math.min(320, ta.scrollHeight + 4) + "px";
+  const close = () => { box.remove(); bubble.hidden = acts.hidden = false; msg.classList.remove("editing"); };
+  const save = () => {
+    const text = ta.value.trim(); if (!text) return;
+    const k = [...document.querySelectorAll("#messages .msg.user")].indexOf(msg);
+    let n = msg; while (n) { const next = n.nextElementSibling; n.remove(); n = next; }  // this message and everything after it
+    send(text, false, { editUser: k });
+  };
+  box.onclick = ev => { const a = ev.target.dataset.e; if (a === "cancel") close(); if (a === "save") save(); };
+  ta.onkeydown = ev => {
+    if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); }
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); save(); }
+  };
+});
 function newAssistantBlock() {
   $("#empty")?.remove();
   const d = document.createElement("div"); d.className = "msg assistant";
@@ -242,7 +307,7 @@ async function send(content, regenerate = false, opts = {}) {
   if (!regenerate) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
   setStreaming(true);
 
-  let seconds = null;
+  let seconds = null, tps = null;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
   block.classList.add("pending");
   const live = liveStatus(block);
@@ -251,7 +316,7 @@ async function send(content, regenerate = false, opts = {}) {
   try {
     const r = await fetch(`/api/chats/${currentId}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [] }),
+      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [], edit_user: opts.editUser }),
     });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader(), dec = new TextDecoder();
@@ -285,7 +350,7 @@ async function send(content, regenerate = false, opts = {}) {
           case "error": {
             const e = document.createElement("div"); e.className = "error"; e.textContent = ev.text; block.append(e); break;
           }
-          case "done": seconds = ev.seconds; break;
+          case "done": seconds = ev.seconds; tps = ev.tps; break;
           case "usage": renderCtx(ev); break;
         }
       }
@@ -298,7 +363,7 @@ async function send(content, regenerate = false, opts = {}) {
     flush(); block.classList.remove("pending");
     block.querySelectorAll(".tool.running").forEach(c => c.classList.remove("running"));
     block.querySelectorAll(".steps").forEach(g => { updateSteps(g); g.open = false; });
-    addActions(block, { seconds: seconds ?? live.elapsed(), model });
+    addActions(block, { seconds: seconds ?? live.elapsed(), model, tps });
     setStreaming(false);
     setTimeout(nextFromQueue, 300);
     loadChats();
@@ -343,7 +408,7 @@ function liveStatus(block) {
 function addActions(block, meta = {}) {
   const bar = document.createElement("div"); bar.className = "actions";
   bar.innerHTML = `<button class="ghost small" data-a="copy">Копировать</button><button class="ghost small" data-a="regen">↻ Заново</button>` +
-    (meta.seconds != null ? `<span class="took" title="${escapeHtml(meta.model || "")}">${fmtSecs(meta.seconds)}${meta.model ? " · " + escapeHtml(prettyModel(meta.model).title) : ""}</span>` : "");
+    (meta.seconds != null ? `<span class="took" title="${escapeHtml(meta.model || "")}">${fmtSecs(meta.seconds)}${meta.tps ? ` · ${Math.round(meta.tps)} ток/с` : ""}${meta.model ? " · " + escapeHtml(prettyModel(meta.model).title) : ""}</span>` : "");
   bar.onclick = e => {
     const a = e.target.dataset.a;
     if (a === "copy") copyText([...block.querySelectorAll(".text")].map(t => t.dataset.raw).join("\n\n")).then(ok => copiedFeedback(e.target, ok, "Копировать"));
@@ -521,7 +586,7 @@ $("#modelMenu").onclick = e => {
   if (it.dataset.manage !== undefined) {
     closeModelMenu(); openModelsTab(); return;
   }
-  $("#modelSelect").value = it.dataset.model; closeModelMenu();
+  $("#modelSelect").value = it.dataset.model; closeModelMenu(); activateModel(it.dataset.model);
 };
 document.addEventListener("click", e => { if (!e.target.closest(".model-pill")) closeModelMenu(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModelMenu(); });
@@ -817,7 +882,7 @@ async function loadCatalog(force = false) {
   if (d.hw?.gpu) $("#catHint").textContent = `Подборка с Hugging Face: популярные за полгода, квантизация под ${d.hw.gpu} (${d.hw.vram_gb} ГБ).` +
     (d.fetched ? ` Обновлено ${new Date(d.fetched * 1000).toLocaleDateString()}.` : "");
   const jobs = {}; try { for (const p of (await api("/api/ollama/models")).pending || []) jobs[p.name] = p.job; } catch {}
-  $("#catalogList").innerHTML = (d.items || []).map(x => {
+  const rows = (d.items || []).map(x => {
     const p = prettyModel(x.pull), j = jobs[x.pull];
     const btn = x.installed ? '<span class="tag">установлена</span>'
       : j && ["queued", "pulling"].includes(j.status) ? `<span class="m-job pulling">${jobText(j)}</span>`
@@ -828,7 +893,9 @@ async function loadCatalog(force = false) {
         <div class="mm-tags">${modelTags(x.tags)}</div>
         <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
       ${btn}</div>`;
-  }).join("") || `<p class="hint">${d.error ? "Не удалось связаться с Hugging Face: " + escapeHtml(d.error) : "Подходящих моделей не нашлось."}</p>`;
+  }).join("");
+  $("#catalogList").innerHTML = rows ? (d.error ? `<p class="err">Не удалось обновить: ${escapeHtml(d.error)}</p>` : "") + rows
+    : `<p class="hint">${d.error ? "Не удалось связаться с Hugging Face: " + escapeHtml(d.error) : "Подходящих моделей не нашлось."}</p>`;
   if ((d.items || []).some(x => x.new)) { api("/api/catalog/seen", { method: "POST" }); $("#modelNotice").hidden = true; }
   if (Object.values(jobs).some(j => ["queued", "pulling"].includes(j.status)) && dlg.open) setTimeout(() => !$("[data-pane=models]").hidden && loadCatalog(), 2000);
 }

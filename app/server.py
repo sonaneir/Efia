@@ -26,6 +26,10 @@ async def lifespan(app):
     if (load_settings().get("proxy") or "").strip().lower() == "tor":
         tor.start()
     yield
+    try:
+        await asyncio.wait_for(models_manager.unload_session(), 4)
+    except Exception:
+        pass
     tor.stop()
     await manager.shutdown()
 
@@ -61,6 +65,14 @@ async def post_settings(req: Request):
     else:
         tor.stop()
     return s
+
+
+@app.post("/api/models/activate")
+async def activate_model(req: Request):
+    """The user switched chat/model: free memory held by the previous model, warm up this one."""
+    if running:
+        return {"ok": False, "busy": True}
+    return await models_manager.activate((await req.json()).get("model", ""))
 
 
 @app.get("/api/system")
@@ -269,17 +281,65 @@ def _save(chat):
 
 
 @app.get("/api/chats")
-def list_chats():
-    out = []
+def list_chats(q: str = ""):
+    """All chats; with q: only those whose title or messages contain it (case-insensitive)."""
+    out, q = [], q.strip().casefold()
     for p in CHATS.glob("*.json"):
         try:
             c = json.loads(p.read_text("utf-8"))
-            out.append({"id": c["id"], "title": c.get("title", ""), "updated": c.get("updated", 0),
-                        "pinned": c.get("pinned", 0)})
+            item = {"id": c["id"], "title": c.get("title", ""), "updated": c.get("updated", 0),
+                    "pinned": c.get("pinned", 0)}
+            if q:
+                if q in item["title"].casefold():
+                    item["snippet"] = ""
+                else:
+                    hit = next((m.get("content") or "" for m in c.get("messages", [])
+                                if m.get("role") in ("user", "assistant") and q in (m.get("content") or "").casefold()), None)
+                    if hit is None:
+                        continue
+                    i = hit.casefold().index(q)
+                    item["snippet"] = ("…" if i > 30 else "") + hit[max(0, i - 30):i + 60].replace("\n", " ")
+            out.append(item)
         except Exception:
             pass
     # pinned first (in the order they were pinned), then the most recent
     return sorted(out, key=lambda c: (not c["pinned"], c["pinned"] or 0, -c["updated"]))
+
+
+@app.post("/api/chats/{cid}/export")
+def export_chat(cid: str):
+    """Saves the chat as Markdown into Downloads and returns the path."""
+    import re
+    from pathlib import Path
+    c = _load(cid)
+    lines = [f"# {c.get('title') or 'Чат'}", ""]
+    for m in c["messages"]:
+        if m["role"] == "user":
+            lines += ["## Вы", "", m.get("content") or "", ""]
+        elif m["role"] == "assistant" and (m.get("content") or "").strip():
+            lines += [f"## {c.get('model') or 'Orin'}", "", m["content"].strip(), ""]
+    folder = Path.home() / "Downloads"
+    folder.mkdir(exist_ok=True)
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", c.get("title") or "chat").strip()[:60] or "chat"
+    path = folder / f"{name}.md"
+    n = 2
+    while path.exists():
+        path = folder / f"{name} ({n}).md"
+        n += 1
+    path.write_text("\n".join(lines), "utf-8")
+    return {"path": str(path)}
+
+
+@app.post("/api/open-folder")
+async def open_folder(req: Request):
+    """Shows a file we created in Explorer."""
+    import os
+    import subprocess
+    from pathlib import Path
+    p = Path((await req.json()).get("path", ""))
+    if p.exists() and p.parent == Path.home() / "Downloads":
+        subprocess.Popen(["explorer", "/select,", str(p)])
+    return {"ok": True}
 
 
 @app.patch("/api/chats/{cid}")
@@ -344,6 +404,11 @@ async def send(cid: str, req: Request):
         s["model"] = body["model"]
     if not s["model"]:
         raise HTTPException(400, "Не выбрана модель")
+    if isinstance(body.get("edit_user"), int):
+        # the user edited their k-th message: the chat continues from there, later messages are dropped
+        users = [i for i, m in enumerate(chat["messages"]) if m["role"] == "user"]
+        if 0 <= body["edit_user"] < len(users):
+            del chat["messages"][users[body["edit_user"]]:]
     if body.get("regenerate"):
         # drop everything after the last user message
         while chat["messages"] and chat["messages"][-1]["role"] != "user":
@@ -391,9 +456,13 @@ async def send(cid: str, req: Request):
             answers = [m for m in chat["messages"][start:] if m["role"] == "assistant"]
             if answers:
                 answers[-1]["meta"] = {"seconds": secs, "model": s["model"]}
+                if chat.get("_tps"):
+                    answers[-1]["meta"]["tps"] = chat["_tps"]
+            chat.pop("_tps", None)
             _save(chat)
             running.pop(cid, None)
-            q.put_nowait({"type": "done", "title": chat["title"], "seconds": secs})
+            q.put_nowait({"type": "done", "title": chat["title"], "seconds": secs,
+                          "tps": (answers[-1].get("meta") or {}).get("tps") if answers else None})
 
     task = asyncio.create_task(work())
 

@@ -387,6 +387,7 @@ def main():
                 return False
             time.sleep(0.01)
         trace("server started")
+        print(f"Orin: {url}", flush=True)
         return True
 
     if "--browser" not in sys.argv:
@@ -442,7 +443,6 @@ def main():
         except Exception as e:
             print(f"Окно не открылось ({e}), открываю в браузере")
     wait_server()
-    print(f"Orin: {url}")
     webbrowser.open(url)
     try:
         t.join()

@@ -123,6 +123,8 @@ async def run_turn(chat, s, emit, cancel):
                     local = not s["model"].startswith(providers.API_PREFIX)
                     chat["usage"] = {"tokens": val["prompt"] + val["completion"],
                                      "ctx": int(s["num_ctx"]) if local else None}
+                    if val.get("tps"):
+                        chat["_tps"] = val["tps"]
                     emit({"type": "usage", **chat["usage"]})
                 elif kind == "tool_calls" and not final:
                     a["tool_calls"].extend(val)

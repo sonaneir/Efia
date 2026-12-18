@@ -118,11 +118,30 @@ async def _search(c, term):
 
 async def build():
     hw = hardware()
-    from .builtin_tools import proxy_of
+    from .builtin_tools import proxy_of, tor_wait
     from .config import load_settings
-    proxy = proxy_of(load_settings())
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Orin"}, proxy=proxy, trust_env=not proxy) as c:
-        results = await asyncio.gather(*[_search(c, t) for t in SEARCHES], return_exceptions=True)
+    s = load_settings()
+    if err := await tor_wait(s):  # built-in Tor may still be connecting right after start
+        raise RuntimeError(err)
+    for attempt in range(4):  # through Tor: on 429 (busy exit node) retry on a new circuit
+        proxy = proxy_of(s)
+        c = httpx.AsyncClient(timeout=40 if proxy else 20, headers={"User-Agent": "Orin"},
+                              proxy=proxy, trust_env=not proxy)
+        results = []
+        for t in SEARCHES:  # one by one: gentler on rate limits
+            try:
+                results.append(await _search(c, t))
+            except Exception as e:
+                results.append(e)
+                if "429" in str(e):
+                    break
+        errs = [r for r in results if isinstance(r, Exception)]
+        if not errs or not proxy or attempt == 3 or len(errs) < len(results) and "429" not in str(errs[-1]):
+            break
+        await c.aclose()
+    try:
+        if len(errs) == len(results):  # nothing reached Hugging Face: keep the old list, say why
+            raise RuntimeError(f"Hugging Face недоступен ({type(errs[0]).__name__}: {errs[0]})"[:300])
         cands, now = {}, datetime.now(timezone.utc)
         for res in results:
             if isinstance(res, Exception):
@@ -147,14 +166,24 @@ async def build():
                 per_base[m["_base"]] = per_base.get(m["_base"], 0) + 1
                 top.append(m)
 
-        sem = asyncio.Semaphore(6)
+        sem = asyncio.Semaphore(3 if proxy else 6)
 
         async def detail(m):
             async with sem:
-                try:
-                    r = await c.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
-                    r.raise_for_status()
-                except Exception:
+                r = None
+                for attempt in range(3 if proxy else 1):
+                    try:
+                        if attempt == 0:
+                            r = await c.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
+                        else:  # rate-limited exit node: same request on a fresh Tor circuit
+                            async with httpx.AsyncClient(timeout=40, headers={"User-Agent": "Orin"},
+                                                         proxy=proxy_of(s), trust_env=False) as c2:
+                                r = await c2.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
+                        r.raise_for_status()
+                        break
+                    except Exception:
+                        r = None
+                if r is None:
                     return None
             # root files only: for `hf.co/<repo>:<quant>` Ollama looks there, and nested ones are often experiments
             files = [(f["path"], f.get("size", 0)) for f in r.json()
@@ -175,6 +204,8 @@ async def build():
                     "trending": m.get("trendingScore", 0), **d}
 
         found = [x for x in await asyncio.gather(*[detail(m) for m in top]) if x]
+    finally:
+        await c.aclose()
     items, bases = [], set()
     for x in sorted(found, key=lambda x: -x["trending"]):  # one per base model: the most trending that works
         if x["base"] not in bases:
@@ -182,6 +213,8 @@ async def build():
     # fits the GPU first; tiny models (<6B) after the capable ones; then by popularity
     items.sort(key=lambda x: (x["fit"] == "partial", (model_traits._billions(x["repo"])[0] or 99) < 6, -x["trending"]))
     data = _load()
+    if not items and data.get("items"):
+        raise RuntimeError("Hugging Face не ответил на запросы о файлах моделей — показан прошлый список")
     data.update({"fetched": time.time(), "items": items[:10], "hw": hw})
     _save(data)
     return data
@@ -202,7 +235,8 @@ async def get(force=False):
     """Cached for a day; rebuilt in the background-safe way (one build at a time)."""
     global _building
     d = _load()
-    if force or time.time() - d.get("fetched", 0) > 86400:
+    age = time.time() - d.get("fetched", 0)
+    if force or age > 86400 or (not d.get("items") and age > 600):  # an empty list is retried soon
         if _building is None or _building.done():
             _building = asyncio.create_task(build())
         try:

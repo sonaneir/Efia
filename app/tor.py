@@ -210,5 +210,12 @@ def stop():
     _set("off")
 
 
+def fresh_url():
+    """SOCKS URL with random credentials: Tor (IsolateSOCKSAuth) gives every client its own circuit,
+    so requests can't be linked to each other and a rate-limited exit node is not reused."""
+    import secrets
+    return f"socks5://{secrets.token_hex(4)}:x@127.0.0.1:{PORT}"
+
+
 def ready():
     return state["state"] == "ready" and _proc is not None and _proc.poll() is None

@@ -226,3 +226,63 @@ async def maintenance_loop():
 
 def recent_log():
     return _load_usage().get("log", [])[:10]
+
+
+# ---------------------------------------------------------------- memory: one model in RAM/VRAM at a time
+session_models = set()  # local models Orin loaded in this run (others belong to other apps: never touched)
+
+
+async def loaded(s=None):
+    s = s or load_settings()
+    async with httpx.AsyncClient(timeout=3) as c:
+        return [m["name"] for m in (await c.get(f"{_base(s)}/api/ps")).json().get("models", [])]
+
+
+async def unload(names, s=None):
+    s = s or load_settings()
+    async with httpx.AsyncClient(timeout=10) as c:
+        for n in names:
+            try:
+                await c.post(f"{_base(s)}/api/generate", json={"model": n, "keep_alive": 0})
+            except Exception:
+                pass
+
+
+async def activate(model, preload=True, s=None):
+    """Switching chats/models: free what Orin loaded for other models, then warm up this one."""
+    s = s or load_settings()
+    from .providers import API_PREFIX
+    if not model or model.startswith(API_PREFIX):
+        others = list(session_models)
+    else:
+        others = [n for n in session_models if n != model]
+    try:
+        now = await loaded(s)
+    except Exception:
+        return {"ok": False}
+    drop = [n for n in now if n in others]
+    if drop:
+        await unload(drop, s)
+    session_models.difference_update(others)
+    if preload and model and not model.startswith(API_PREFIX) and model not in now:
+        session_models.add(model)
+        asyncio.create_task(_warm(model, s))
+    return {"ok": True, "unloaded": drop}
+
+
+async def _warm(model, s):
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=5)) as c:
+            await c.post(f"{_base(s)}/api/generate", json={"model": model, "options": {"num_ctx": int(s["num_ctx"])}})
+    except Exception:
+        pass
+
+
+async def unload_session():
+    """Orin is closing: give the memory back."""
+    if session_models:
+        try:
+            now = await loaded()
+            await unload([n for n in now if n in session_models])
+        except Exception:
+            pass
