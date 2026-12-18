@@ -2,7 +2,8 @@
 # Run again after moving the folder. Then: right-click the shortcut -> "Pin to taskbar".
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$venv = Join-Path $env:LOCALAPPDATA "LocalMind\venv"
+# the Python environment lives next to the app (.venv), so it moves and gets deleted together with it
+$venv = Join-Path $root ".venv"
 $pyw = Join-Path $venv "Scripts\pythonw.exe"
 
 if (-not (Test-Path $pyw)) {
@@ -60,6 +61,9 @@ $targets = @(
     (Join-Path ([Environment]::GetFolderPath("Programs")) "Orin.lnk"),
     (Join-Path ([Environment]::GetFolderPath("Desktop")) "Orin.lnk")
 )
+# an Orin pinned to the taskbar keeps its own copy of the shortcut: update it too
+$pinned = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Orin.lnk"
+if (Test-Path $pinned) { $targets += $pinned }
 foreach ($lnkPath in $targets) {
     $lnk = $shell.CreateShortcut($lnkPath)
     $lnk.TargetPath = $pyw

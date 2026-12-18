@@ -882,7 +882,9 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
 
 // ------------------------------------------------------------------ live RAM / VRAM
 (() => {
-  const box = $("#sysmon"), gb = b => (b / 2 ** 30).toFixed(b >= 10 * 2 ** 30 ? 0 : 1);
+  // binary GB with one decimal, the same numbers Task Manager shows (14,8 of 15,9 GB)
+  const fmt = new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const box = $("#sysmon"), gb = b => fmt.format(Math.round(b / 2 ** 30 * 10) / 10);
   function put(k, used, total, tip) {
     const el = box.querySelector(`[data-k="${k}"]`);
     if (!total) { el.hidden = true; return; }
@@ -902,12 +904,16 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
           : `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, целиком в видеопамяти`).join("\n");
         const tail = loaded ? "\n\nЗагружено:\n" + loaded : "\n\nМодели сейчас не загружены";
         if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + tail);
-        if (d.gpu) put("gpu", d.gpu.used, d.gpu.total, `${d.gpu.name}\nВидеопамять: ${gb(d.gpu.used)} из ${gb(d.gpu.total)} ГБ · загрузка GPU ${d.gpu.util}%` + tail);
+        const ov = (d.models || []).reduce((a, m) => a + (m.vram || 0), 0);
+        const split = ov ? `\nOllama: ${gb(ov)} ГБ\nДругие программы и Windows: ${gb(Math.max(0, d.gpu?.used - ov))} ГБ` : "";
+        if (d.gpu) put("gpu", d.gpu.used, d.gpu.total, `${d.gpu.name}\nВидеопамять: ${gb(d.gpu.used)} из ${gb(d.gpu.total)} ГБ · загрузка GPU ${d.gpu.util}%` + split + tail);
         else box.querySelector('[data-k="gpu"]').hidden = true;
         box.hidden = !d.ram && !d.gpu;
       } catch {}
     }
-    setTimeout(tick, streaming ? 1500 : 3000);
+    clearTimeout(timer); timer = setTimeout(tick, streaming ? 1500 : 3000);
   }
+  let timer;
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && tick());
   tick();
 })();

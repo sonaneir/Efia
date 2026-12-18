@@ -4,6 +4,8 @@
     python main.py --browser  # opens in your browser instead
     python main.py --server   # API/UI server only (http://127.0.0.1:8765)
 """
+import time as _t
+_T0 = _t.perf_counter()
 import asyncio
 import os
 import socket
@@ -12,21 +14,33 @@ import threading
 import time
 import webbrowser
 
-import uvicorn
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if sys.stderr is None or sys.stdout is None:  # pythonw: no console; MCP stdio needs a real stderr
     _log = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "localmind.log"), "a", encoding="utf-8")
     sys.stdout = sys.stdout or _log
     sys.stderr = sys.stderr or _log
-from app.server import app  # noqa: E402
+
+
+def trace(label):
+    """ORIN_TRACE=1: startup timings into the log."""
+    if os.environ.get("ORIN_TRACE"):
+        print(f"[trace] {time.perf_counter() - _T0:6.2f}s {label}", flush=True)
+
+
+trace("python + stdlib")
 
 
 def free_port(start=8765):
+    # bind, don't connect: on Windows a connect to a closed port takes ~2 s to fail
     for p in range(start, start + 50):
         with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", p)) != 0:
+            if sys.platform == "win32":
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                s.bind(("127.0.0.1", p))
                 return p
+            except OSError:
+                continue
     raise RuntimeError("нет свободного порта")
 
 
@@ -316,7 +330,9 @@ def _single_instance():
     import ctypes
     k = ctypes.windll.kernel32
     k.CreateMutexW.restype = ctypes.c_void_p
-    _single_instance.mutex = k.CreateMutexW(None, False, "Local\\Orin.Desktop.single")
+    # one Orin per data folder (a test copy with its own LOCALMIND_DATA may run alongside)
+    tag = "" if not os.environ.get("LOCALMIND_DATA") else "." + str(__import__("zlib").crc32(os.path.abspath(os.environ["LOCALMIND_DATA"]).lower().encode()))
+    _single_instance.mutex = k.CreateMutexW(None, False, "Local\\Orin.Desktop.single" + tag)
     if k.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
         return True
     for _ in range(40):  # the other one may still be starting
@@ -336,9 +352,17 @@ def main():
         return
     port = int(os.environ.get("LOCALMIND_PORT") or free_port())
     url = f"http://127.0.0.1:{port}"
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    box = {}
+
+    def make_server():
+        import uvicorn
+        from app.server import app
+        trace("app imported")
+        box["server"] = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        return box["server"]
 
     if "--server" in sys.argv:
+        server = make_server()
         print(f"Orin: {url}")
         asyncio.run(server.serve())
         return
@@ -352,26 +376,37 @@ def main():
         except Exception as e:
             print(f"app id: {e}")
 
-    t = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
+    # the server imports and starts in the background while the window (WebView2) spins up
+    t = threading.Thread(target=lambda: asyncio.run(make_server().serve()), daemon=True)
     t.start()
-    while not server.started:
-        time.sleep(0.05)
-    print(f"Orin: {url}")
+
+    def wait_server(timeout=60):
+        end = time.time() + timeout
+        while not (box.get("server") and box["server"].started):
+            if not t.is_alive() or time.time() > end:
+                return False
+            time.sleep(0.01)
+        trace("server started")
+        return True
 
     if "--browser" not in sys.argv:
         try:
             import webview
             api = WindowApi()
-            win = webview.create_window("Orin", url, width=1280, height=840, min_size=(820, 560), hidden=True,
-                                        background_color=_theme_bg(), frameless=True, easy_drag=False, js_api=api,
+            bg = _theme_bg()
+            win = webview.create_window("Orin", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
+                                        min_size=(820, 560), hidden=True,
+                                        background_color=bg, frameless=True, easy_drag=False, js_api=api,
                                         text_select=True)
             api._win = win
+            trace("webview imported, window created")
 
             def on_loaded():
                 # the window stays hidden until the page is drawn: no empty frame, no jump into place
-                if getattr(on_loaded, "done", False):
-                    return
+                if getattr(on_loaded, "done", False) or not (win.get_current_url() or "").startswith(url):
+                    return  # the blank placeholder page, not Orin yet
                 on_loaded.done = True
+                trace("page loaded")
                 maxed = False
                 if sys.platform == "win32":
                     h = None
@@ -386,22 +421,33 @@ def main():
                     style_window("Orin")
                 time.sleep(0.15)  # let WebView2 paint the first frame
                 win.show()
+                trace("window shown")
                 if maxed:
                     api.maximize()
 
             win.events.loaded += on_loaded
             win.events.closing += _save_geometry
-            webview.start()
-            server.should_exit = True
+            def go():
+                if wait_server():
+                    win.load_url(url)
+                else:
+                    win.load_html("<body style='font:14px Segoe UI;padding:30px'>Orin: сервер не запустился, см. data/localmind.log</body>")
+                    win.show()
+
+            webview.start(go)
+            if box.get("server"):
+                box["server"].should_exit = True
             t.join(5)
             return
         except Exception as e:
             print(f"Окно не открылось ({e}), открываю в браузере")
+    wait_server()
+    print(f"Orin: {url}")
     webbrowser.open(url)
     try:
         t.join()
     except KeyboardInterrupt:
-        server.should_exit = True
+        box["server"].should_exit = True
 
 
 if __name__ == "__main__":

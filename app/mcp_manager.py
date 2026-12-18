@@ -11,9 +11,6 @@ import os
 import re
 from contextlib import AsyncExitStack
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-
 from .config import load_mcp_config
 
 
@@ -66,10 +63,13 @@ class Server:
                     streams = await st.enter_async_context(_http_transport(self.cfg["url"], self.cfg.get("headers")))
                     read, write = streams[0], streams[1]
                 else:
+                    from mcp import StdioServerParameters  # lazy: ~0.4 s off app start
+                    from mcp.client.stdio import stdio_client
                     params = StdioServerParameters(
                         command=self.cfg["command"], args=self.cfg.get("args", []),
                         env={**os.environ, **self.cfg.get("env", {})}, cwd=self.cfg.get("cwd"))
                     read, write = await st.enter_async_context(stdio_client(params))
+                from mcp import ClientSession
                 session = await st.enter_async_context(ClientSession(read, write))
                 await session.initialize()
                 self.tools = (await session.list_tools()).tools
@@ -130,6 +130,9 @@ class MCPManager:
                 if c.get("disabled"):
                     continue
                 self.servers[name] = Server(name, c)
+            if self.servers:  # import the MCP library off the event loop, so the UI stays responsive
+                import importlib
+                await asyncio.to_thread(importlib.import_module, "mcp.client.stdio")
             await asyncio.gather(*(s.start() for s in self.servers.values()))
 
     async def shutdown(self):
