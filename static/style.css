@@ -388,4 +388,33 @@ dialog.mini .c-ok:hover { opacity: .9; background: var(--err); }
 .row-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #proxyResult.ok { color: var(--ok, #3fb950); font-size: 12.5px; }
 #proxyResult.err { color: var(--err); font-size: 12.5px; }
+#proxyResult:empty { display: none; }
+#torStatus { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+#torStatus[hidden] { display: none; }
+.tor-bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; flex: none; }
+.tor-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+#torStatus.tor-ready .tor-bar i { background: var(--ok, #3fb950); }
+#torStatus.tor-ready { color: var(--ok, #3fb950); }
+#torStatus.tor-error { color: var(--err); }
+#torStatus.tor-error .tor-bar { display: none; }
 .qtool.anon { cursor: default; color: var(--ok, #3fb950); }
+
+/* Text selection: messages, dialogs' text and inputs are selectable; app chrome is not */
+body { user-select: none; -webkit-user-select: none; }
+#messages, .md, input, textarea, [contenteditable], .modal-body, #mcpStatus, pre, code, .hint, .err { user-select: text; -webkit-user-select: text; }
+#messages button, #messages .actions, #messages details > summary { user-select: none; -webkit-user-select: none; }
+::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+button.done { color: var(--ok); }
+.send.stop.stopping { opacity: .5; pointer-events: none; }
+
+/* live RAM / VRAM in the header */
+#sysmon { display: flex; align-items: center; gap: 14px; margin-left: auto; padding-right: 6px; font-size: 11.5px; color: var(--text3); font-variant-numeric: tabular-nums; cursor: default; -webkit-app-region: no-drag; }
+#sysmon[hidden] { display: none; }
+#sysmon .sm { display: flex; align-items: center; gap: 6px; }
+#sysmon .sm[hidden] { display: none; }
+#sysmon .sm-l { font-weight: 600; letter-spacing: .02em; font-size: 10.5px; }
+#sysmon .sm-bar { width: 46px; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+#sysmon .sm-bar i { display: block; height: 100%; width: 0; background: var(--text2); border-radius: 2px; transition: width .6s, background .3s; }
+#sysmon .sm.warn .sm-bar i { background: var(--warn); } #sysmon .sm.warn .sm-v { color: var(--warn); }
+#sysmon .sm.full .sm-bar i { background: var(--err); } #sysmon .sm.full .sm-v { color: var(--err); }
+@media (max-width: 900px) { #sysmon .sm-bar { display: none; } }

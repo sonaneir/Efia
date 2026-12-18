@@ -41,6 +41,10 @@
       <div id="modelMenu" class="model-menu" hidden></div>
     </div>
     <span id="status"></span>
+    <div id="sysmon" hidden>
+      <div class="sm" data-k="ram"><span class="sm-l">RAM</span><span class="sm-bar"><i></i></span><span class="sm-v"></span></div>
+      <div class="sm" data-k="gpu"><span class="sm-l">VRAM</span><span class="sm-bar"><i></i></span><span class="sm-v"></span></div>
+    </div>
     <div class="winctl">
       <button data-win="minimize" title="Свернуть"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
       <button data-win="maximize" title="Развернуть"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
@@ -63,7 +67,7 @@
       <button id="sendBtn" type="submit" class="send" title="Отправить">
         <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
       </button>
-      <button id="stopBtn" type="button" class="send stop" title="Стоп" hidden>
+      <button id="stopBtn" type="button" class="send stop" title="Остановить (Esc)" hidden>
         <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </div>
@@ -146,14 +150,16 @@
     <label>SearXNG URL (необязательно, вместо DuckDuckGo) <input name="searxng_url" placeholder="http://localhost:8080"></label>
     <div class="src-block">
       <div class="src-title">Анонимность <span class="mtag">прокси</span></div>
-      <p class="hint">Поиск, открытие сайтов и подборка моделей пойдут через прокси: сайты и поисковики увидят его IP, а не ваш. Если прокси не отвечает, запрос не уйдёт напрямую. Самый анонимный вариант — Tor: запустите Tor Browser и нажмите «Tor Browser».</p>
-      <label>Прокси <input name="proxy" id="proxyInput" placeholder="socks5://127.0.0.1:9150  или  http://user:pass@host:port"></label>
+      <p class="hint">Поиск, открытие сайтов и подборка моделей пойдут через прокси: сайты и поисковики увидят его IP, а не ваш. Если прокси не отвечает, запрос не уйдёт напрямую. Самый простой анонимный вариант — «Встроенный Tor»: Orin один раз скачает официальный Tor с torproject.org и будет запускать его сам, а если Tor заблокирован провайдером — подключится через мосты.</p>
+      <label>Прокси <input name="proxy" id="proxyInput" placeholder="tor  ·  socks5://127.0.0.1:9150  ·  http://user:pass@host:port"></label>
       <div class="row-btns">
+        <button type="button" class="ghost small" data-proxy="tor">Встроенный Tor</button>
         <button type="button" class="ghost small" data-proxy="socks5://127.0.0.1:9150">Tor Browser</button>
-        <button type="button" class="ghost small" data-proxy="socks5://127.0.0.1:9050">Tor</button>
+        <button type="button" class="ghost small" data-proxy="">Без прокси</button>
         <button type="button" class="small" id="proxyCheck">Проверить</button>
-        <span id="proxyResult" class="hint"></span>
       </div>
+      <div id="torStatus" class="hint" hidden><span class="tor-bar"><i></i></span><span class="tor-text"></span></div>
+      <div id="proxyResult" class="hint"></div>
       <p class="hint">Не через прокси: скачивание моделей (его делает сама Ollama), модели по API и MCP-серверы.</p>
     </div>
     <p class="hint">⚠ run_command даёт модели выполнять любые команды на компьютере. Включайте осознанно.</p>

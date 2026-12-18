@@ -213,10 +213,22 @@ function scrollDown(force) {
   const b = $("#messages");
   if (force || b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight;
 }
-$("#messages").addEventListener("click", e => {
+async function copyText(text) {
+  try { if (window.pywebview?.api?.copy && await window.pywebview.api.copy(text)) return true; } catch {}
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const ta = document.createElement("textarea");  // last resort
+  ta.value = text; ta.style.cssText = "position:fixed;opacity:0"; document.body.append(ta); ta.select();
+  const ok = document.execCommand("copy"); ta.remove(); return ok;
+}
+function copiedFeedback(btn, ok, label) {
+  btn.textContent = ok ? "Скопировано ✓" : "Не удалось скопировать";
+  btn.classList.toggle("done", ok);
+  setTimeout(() => { btn.textContent = label; btn.classList.remove("done"); }, 1400);
+}
+$("#messages").addEventListener("click", async e => {
   if (e.target.classList.contains("copy")) {
-    navigator.clipboard.writeText(e.target.nextElementSibling.textContent);
-    e.target.textContent = "скопировано"; setTimeout(() => (e.target.textContent = "копировать"), 1200);
+    const ok = await copyText(e.target.nextElementSibling.textContent);
+    copiedFeedback(e.target, ok, "копировать");
   }
 });
 
@@ -334,7 +346,7 @@ function addActions(block, meta = {}) {
     (meta.seconds != null ? `<span class="took" title="${escapeHtml(meta.model || "")}">${fmtSecs(meta.seconds)}${meta.model ? " · " + escapeHtml(prettyModel(meta.model).title) : ""}</span>` : "");
   bar.onclick = e => {
     const a = e.target.dataset.a;
-    if (a === "copy") navigator.clipboard.writeText([...block.querySelectorAll(".text")].map(t => t.dataset.raw).join("\n\n"));
+    if (a === "copy") copyText([...block.querySelectorAll(".text")].map(t => t.dataset.raw).join("\n\n")).then(ok => copiedFeedback(e.target, ok, "Копировать"));
     if (a === "regen") { block.remove(); send("", true); }
   };
   block.append(bar);
@@ -342,6 +354,7 @@ function addActions(block, meta = {}) {
 function setStreaming(on) {
   streaming = on;
   $("#stopBtn").hidden = !on;
+  $("#stopBtn").classList.remove("stopping");
   $("#sendBtn").classList.toggle("queue-mode", on);
   $("#sendBtn").title = on ? "Поставить в очередь" : "Отправить";
   $("#input").placeholder = on ? "Напишите следующее — отправится, когда модель закончит" : "Спросите что-нибудь…  / — скиллы";
@@ -364,7 +377,19 @@ function renderCtx(u) {
       (pct >= 85 ? "Окно почти заполнено: модель начнёт забывать начало разговора. Лучше начать новый чат."
                  : "Когда шкала заполнится, модель начнёт забывать начало разговора.");
 }
-$("#stopBtn").onclick = () => currentId && api(`/api/chats/${currentId}/stop`, { method: "POST" });
+function stopAnswer() {
+  if (!streaming || !currentId) return;
+  $("#stopBtn").classList.add("stopping");
+  api(`/api/chats/${currentId}/stop`, { method: "POST" });
+}
+$("#stopBtn").onclick = stopAnswer;
+// Esc stops the answer, like in Claude (unless a menu, dialog or rename field is open)
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !streaming || e.defaultPrevented) return;
+  if (document.querySelector("dialog[open]") || document.querySelector("#chatMenu:not([hidden]), #modelMenu:not([hidden]), #slashMenu:not([hidden])")) return;
+  if (e.target.closest?.(".rename")) return;
+  stopAnswer();
+});
 
 $("#composer").addEventListener("submit", e => {
   e.preventDefault();
@@ -532,11 +557,30 @@ $("#toolBadges").onclick = async e => {
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ tools }) });
   renderToolBadges();
 };
-document.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => { $("#proxyInput").value = b.dataset.proxy; $("#proxyResult").textContent = ""; });
+document.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => {
+  $("#proxyInput").value = b.dataset.proxy; $("#proxyResult").textContent = "";
+  if (b.dataset.proxy === "tor") { api("/api/settings", { method: "POST", body: JSON.stringify({ proxy: "tor" }) }).then(s => { settings = s; renderToolBadges(); pollTor(); }); }
+});
+let torTimer = null;
+async function pollTor() {
+  clearTimeout(torTimer);
+  const box = $("#torStatus");
+  if ($("#proxyInput").value.trim().toLowerCase() !== "tor" || !dlg.open) { box.hidden = true; return; }
+  let st; try { st = await api("/api/tor"); } catch { return; }
+  box.hidden = false;
+  box.className = "hint tor-" + st.state;
+  box.querySelector("i").style.width = (st.state === "ready" ? 100 : st.progress || 0) + "%";
+  const label = { off: "Tor выключен — сохраните настройки, чтобы запустить", downloading: `Скачиваю Tor… ${st.progress}%`,
+    starting: `${st.message} ${st.progress}%`, ready: st.message + " ✓", error: st.message }[st.state] || st.message;
+  box.querySelector(".tor-text").textContent = label;
+  if (st.state === "downloading" || st.state === "starting" || st.state === "off") torTimer = setTimeout(pollTor, 700);
+}
+$("#proxyInput").addEventListener("input", pollTor);
 $("#proxyCheck").onclick = async () => {
   const out = $("#proxyResult"); out.className = "hint"; out.textContent = "Проверяю…";
+  if ($("#proxyInput").value.trim().toLowerCase() === "tor") pollTor();
   const d = await api("/api/proxy/check", { method: "POST", body: JSON.stringify({ proxy: $("#proxyInput").value }) });
-  if (!d.ok) { out.className = "err"; out.textContent = d.proxied === false ? d.error : "Прокси не отвечает: " + d.error; return; }
+  if (!d.ok) { out.className = "err"; out.textContent = d.raw || d.proxied === false ? d.error : "Прокси не отвечает: " + d.error; return; }
   out.className = d.proxied ? "ok" : "hint";
   out.textContent = (d.proxied ? "Сайты видят IP: " : "Без прокси сайты видят ваш IP: ") + d.ip + (d.tor ? " · через Tor ✓" : "");
 };
@@ -562,6 +606,7 @@ $("#openSettings").onclick = () => {
   $("#toolToggles").innerHTML = Object.entries(settings.tools).map(([k, v]) =>
     `<label class="check"><input type="checkbox" data-tool="${k}" ${v ? "checked" : ""}> <b>${k}</b> — ${TOOL_LABELS[k] || ""}</label>`).join("");
   dlg.showModal();
+  pollTor();
 };
 $("#closeSettings").onclick = () => dlg.close();
 dlg.addEventListener("close", () => clearTimeout(modelPoll));
@@ -833,4 +878,36 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   $("#input").focus();
   refreshSkillList();
   setTimeout(checkModelNotice, 4000);
+})();
+
+// ------------------------------------------------------------------ live RAM / VRAM
+(() => {
+  const box = $("#sysmon"), gb = b => (b / 2 ** 30).toFixed(b >= 10 * 2 ** 30 ? 0 : 1);
+  function put(k, used, total, tip) {
+    const el = box.querySelector(`[data-k="${k}"]`);
+    if (!total) { el.hidden = true; return; }
+    const pct = used / total * 100;
+    el.hidden = false;
+    el.querySelector("i").style.width = pct.toFixed(1) + "%";
+    el.querySelector(".sm-v").textContent = `${gb(used)}/${gb(total)} ГБ`;
+    el.classList.toggle("warn", pct >= 80 && pct < 93); el.classList.toggle("full", pct >= 93);
+    el.title = tip;
+  }
+  async function tick() {
+    if (document.visibilityState === "visible") {
+      try {
+        const d = await api("/api/system");
+        const loaded = (d.models || []).map(m => m.size > m.vram + 2 ** 28
+          ? `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, в видеопамяти ${gb(m.vram)} ГБ — часть в RAM, медленнее`
+          : `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, целиком в видеопамяти`).join("\n");
+        const tail = loaded ? "\n\nЗагружено:\n" + loaded : "\n\nМодели сейчас не загружены";
+        if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + tail);
+        if (d.gpu) put("gpu", d.gpu.used, d.gpu.total, `${d.gpu.name}\nВидеопамять: ${gb(d.gpu.used)} из ${gb(d.gpu.total)} ГБ · загрузка GPU ${d.gpu.util}%` + tail);
+        else box.querySelector('[data-k="gpu"]').hidden = true;
+        box.hidden = !d.ram && !d.gpu;
+      } catch {}
+    }
+    setTimeout(tick, streaming ? 1500 : 3000);
+  }
+  tick();
 })();

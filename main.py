@@ -162,6 +162,35 @@ def _restore_geometry(h):
     return bool(g and g.get("max"))
 
 
+def _set_clipboard(text):
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    data = text.encode("utf-16-le") + b"\0\0"
+    for _ in range(10):  # another app may hold the clipboard for a moment
+        if u32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return False
+    try:
+        u32.EmptyClipboard()
+        h = k32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+        ctypes.memmove(k32.GlobalLock(h), data, len(data))
+        k32.GlobalUnlock(h)
+        return bool(u32.SetClipboardData(13, h))  # CF_UNICODETEXT
+    finally:
+        u32.CloseClipboard()
+
+
 class WindowApi:
     """Called from the page (window.pywebview.api.*): window buttons + edge resizing."""
     _win = None
@@ -186,6 +215,10 @@ class WindowApi:
             _place(h, _work_area(h))
             _STATE["max"] = True
         self._win.evaluate_js(f"document.body.classList.toggle('maxed', {str(_STATE['max']).lower()})")
+
+    def copy(self, text):
+        """Clipboard from the page: WebView2 blocks navigator.clipboard for this app."""
+        return _set_clipboard(str(text))
 
     def is_maximized(self):
         return _STATE["max"]
@@ -330,7 +363,8 @@ def main():
             import webview
             api = WindowApi()
             win = webview.create_window("Orin", url, width=1280, height=840, min_size=(820, 560), hidden=True,
-                                        background_color=_theme_bg(), frameless=True, easy_drag=False, js_api=api)
+                                        background_color=_theme_bg(), frameless=True, easy_drag=False, js_api=api,
+                                        text_select=True)
             api._win = win
 
             def on_loaded():

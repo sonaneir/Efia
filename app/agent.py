@@ -1,4 +1,5 @@
 """The agent loop: stream from the model, run tool calls, repeat."""
+import asyncio
 import json
 import time
 import traceback
@@ -75,38 +76,67 @@ def system_prompt(s):
     return "\n\n".join(parts)
 
 
+MAX_CALLS_PER_ROUND = 4   # a model spamming tool calls in one reply
+MAX_SAME_TOOL = 5         # e.g. web_search at most 5 times per answer
+WRAP_UP = ("Хватит инструментов: данных уже достаточно. Не вызывай больше инструменты — "
+           "сразу дай пользователю итоговый ответ по тому, что уже нашёл. Если чего-то не нашёл, так и скажи.")
+
+
+async def _until_cancel(coro, cancel):
+    """Runs coro, but returns (False, None) the moment the user presses stop."""
+    task = asyncio.ensure_future(coro)
+    stop = asyncio.ensure_future(cancel.wait())
+    done, _ = await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+    if task in done:
+        stop.cancel()
+        return True, task.result()
+    task.cancel()  # closes the HTTP stream -> Ollama stops generating right away
+    try:
+        await task
+    except BaseException:
+        pass
+    return False, None
+
+
 async def run_turn(chat, s, emit, cancel):
     """Mutates chat['messages'] in place. emit(dict) sends an event to the UI."""
     schemas, dispatch = build_tools(s)
     limit = int(s["tool_result_max_chars"])
-    for _ in range(int(s["max_tool_rounds"])):
-        msgs = [{"role": "system", "content": system_prompt(s)}] + chat["messages"]
+    rounds = max(2, int(s["max_tool_rounds"]))
+    seen, per_tool = {}, {}
+    wrap_up = False
+    for rnd in range(rounds):
+        final = wrap_up or rnd == rounds - 1
+        sysmsg = system_prompt(s) + ("\n\n" + WRAP_UP if final else "")
+        msgs = [{"role": "system", "content": sysmsg}] + chat["messages"]
         a = {"role": "assistant", "content": "", "tool_calls": []}
         chat["messages"].append(a)
         emit({"type": "assistant_start"})
-        try:
-            async for kind, val in providers.stream(msgs, schemas, s):
-                if cancel.is_set():
-                    break
+
+        async def consume():
+            async for kind, val in providers.stream(msgs, [] if final else schemas, s):
                 if kind == "text":
                     a["content"] += val
                     emit({"type": "text", "text": val})
-                elif kind == "thinking":
-                    pass  # reasoning is neither shown nor stored
                 elif kind == "usage":
                     # how full the context window is: everything sent + the reply = next request's size
                     local = not s["model"].startswith(providers.API_PREFIX)
                     chat["usage"] = {"tokens": val["prompt"] + val["completion"],
                                      "ctx": int(s["num_ctx"]) if local else None}
                     emit({"type": "usage", **chat["usage"]})
-                elif kind == "tool_calls":
+                elif kind == "tool_calls" and not final:
                     a["tool_calls"].extend(val)
+                # "thinking" is neither shown nor stored
+
+        try:
+            finished, _ = await _until_cancel(consume(), cancel)
         except Exception as e:
-            emit({"type": "error", "text": f"{type(e).__name__}: {e}"})
+            emit({"type": "error", "text": providers.friendly_error(e)})
             return
+        a["tool_calls"] = a["tool_calls"][:MAX_CALLS_PER_ROUND]
         if not a["tool_calls"]:
             a.pop("tool_calls")
-        if cancel.is_set() or not a.get("tool_calls"):
+        if not finished or cancel.is_set() or not a.get("tool_calls"):
             return
 
         for tc in a["tool_calls"]:
@@ -115,14 +145,27 @@ async def run_turn(chat, s, emit, cancel):
                 args = json.loads(tc["function"]["arguments"] or "{}")
             except json.JSONDecodeError:
                 args = {}
+            key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+            per_tool[name] = per_tool.get(name, 0) + 1
             emit({"type": "tool_start", "id": tc["id"], "name": name, "args": args})
             if cancel.is_set():
                 result = "Отменено пользователем."
+            elif key in seen:
+                # the same call again: a loop. Don't run it, push the model to answer.
+                result = "Этот вызов с теми же аргументами уже был, результат выше. Не повторяй его — отвечай по найденному."
+                seen[key] += 1
+                if seen[key] >= 2:
+                    wrap_up = True
+            elif per_tool[name] > MAX_SAME_TOOL:
+                result = f"Лимит вызовов {name} на один ответ исчерпан. Отвечай по уже найденному."
+                wrap_up = True
             elif name not in dispatch:
                 result = f"Инструмент '{name}' недоступен."
             else:
+                seen[key] = 0
                 try:
-                    result = str(await dispatch[name](args))
+                    ok, res = await _until_cancel(dispatch[name](args), cancel)
+                    result = str(res) if ok else "Отменено пользователем."
                 except TypeError as e:
                     result = f"Неверные аргументы: {e}"
                 except Exception as e:
@@ -132,4 +175,5 @@ async def run_turn(chat, s, emit, cancel):
                 result = result[:limit] + f"\n\n[...обрезано, всего {len(result)} символов]"
             chat["messages"].append({"role": "tool", "tool_call_id": tc["id"], "name": name, "content": result})
             emit({"type": "tool_end", "id": tc["id"], "result": result})
-    emit({"type": "error", "text": "Достигнут лимит шагов с инструментами (max_tool_rounds)."})
+            if cancel.is_set():
+                return

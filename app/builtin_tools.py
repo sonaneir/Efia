@@ -24,9 +24,29 @@ def proxy_of(s):
     p = (s.get("proxy") or "").strip()
     if not p:
         return None
+    if p.lower() == "tor":  # built-in Tor (app/tor.py)
+        from . import tor
+        return tor.URL
     if "://" not in p:
         p = "http://" + p
     return p.replace("socks5h://", "socks5://", 1)
+
+
+async def tor_wait(s, timeout=90):
+    """With built-in Tor: start it if needed and wait until it is connected. Returns an error text or ''."""
+    if (s.get("proxy") or "").strip().lower() != "tor":
+        return ""
+    from . import tor
+    tor.start()
+    end = asyncio.get_running_loop().time() + timeout
+    while not tor.ready():
+        st = tor.status()
+        if st["state"] == "error":
+            return "ОШИБКА: встроенный Tor не подключился: " + st["message"] + " Запрос не отправлен напрямую."
+        if asyncio.get_running_loop().time() > end:
+            return f"ОШИБКА: Tor ещё подключается ({st['progress']}%). Запрос не отправлен напрямую, попробуйте чуть позже."
+        await asyncio.sleep(0.5)
+    return ""
 
 
 def web_client(s, timeout=20):
@@ -110,6 +130,8 @@ async def _bing(c, query, n):
 
 async def web_search(s, query, max_results=8):
     max_results = int(max_results or 8)
+    if err := await tor_wait(s):
+        return err
     async with web_client(s, 20) as c:
         if s.get("searxng_url"):
             r = await c.get(s["searxng_url"].rstrip("/") + "/search", params={"q": query, "format": "json"})
@@ -135,6 +157,8 @@ async def web_search(s, query, max_results=8):
 
 
 async def fetch_url(s, url):
+    if err := await tor_wait(s):
+        return err
     try:
         async with web_client(s, 30) as c:
             r = await c.get(url)

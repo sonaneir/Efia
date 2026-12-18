@@ -13,6 +13,20 @@ class ProviderError(Exception):
     pass
 
 
+def friendly_error(e):
+    """Turns raw runner errors into something a user can act on."""
+    t = str(e)
+    low = t.lower()
+    if "unknown pre-tokenizer" in low or "unknown model architecture" in low or "error loading model" in low:
+        return ("Эта модель не запускается в текущей версии Ollama — её формат слишком новый. "
+                "Обновите Ollama (ollama.com/download) и попробуйте снова. Подробности: " + t[:300])
+    if "requires more system memory" in low or "out of memory" in low:
+        return "Не хватает памяти для этой модели. Выберите модель поменьше или закройте другие программы. " + t[:200]
+    if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
+        return "Ollama не отвечает. Убедитесь, что она запущена."
+    return f"{type(e).__name__}: {t}" if not isinstance(e, ProviderError) else t
+
+
 def _headers(s):
     h = {"Content-Type": "application/json"}
     if s.get("api_key"):

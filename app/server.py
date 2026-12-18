@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, models_manager, providers, skills
+from . import agent, catalog, models_manager, providers, skills, sysmon, tor
 from .config import (CHATS, MCP_FILE, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
                      save_settings)
 from .mcp_manager import manager
@@ -23,7 +23,10 @@ async def lifespan(app):
     asyncio.create_task(manager.reload())
     models_manager.busy = lambda: bool(running)
     asyncio.create_task(models_manager.maintenance_loop())
+    if (load_settings().get("proxy") or "").strip().lower() == "tor":
+        tor.start()
     yield
+    tor.stop()
     await manager.shutdown()
 
 
@@ -52,7 +55,22 @@ def get_settings():
 
 @app.post("/api/settings")
 async def post_settings(req: Request):
-    return save_settings(await req.json())
+    s = save_settings(await req.json())
+    if (s.get("proxy") or "").strip().lower() == "tor":
+        tor.start()
+    else:
+        tor.stop()
+    return s
+
+
+@app.get("/api/system")
+async def system():
+    return await sysmon.snapshot(load_settings()["base_url"])
+
+
+@app.get("/api/tor")
+def tor_status():
+    return tor.status()
 
 
 @app.get("/api/models")
@@ -80,7 +98,10 @@ async def proxy_check(req: Request):
     """Which IP do websites see? Asks check.torproject.org through the proxy typed in the field."""
     from .builtin_tools import web_client
     b = await req.json()
+    from .builtin_tools import tor_wait
     s = {**load_settings(), "proxy": b.get("proxy", "")}
+    if err := await tor_wait(s, 120):
+        return {"ok": False, "error": err, "raw": True}
     try:
         async with web_client(s, 25) as c:
             r = await c.get("https://check.torproject.org/api/ip")
