@@ -74,6 +74,11 @@ jobs:
           # the reason of a failure goes to the run page: logs are closed to people without a GitHub account
           ${run:-} "$PY" tests/check_window.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2500 out.txt | tr '\n' '|')"; exit 1; }
           cat out.txt
+      - name: Tor on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          "$PY" tests/check_tor_mac.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2000 out.txt | tr '\n' '|')"; exit 1; }
+          cat out.txt
       - name: The Mac window
         if: runner.os == 'macOS'
         run: |

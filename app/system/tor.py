@@ -80,14 +80,35 @@ async def _latest(fetch, dist):
 
 def _works():
     """An interrupted or damaged copy must not stay forever."""
+    return not _trouble()
+
+
+def _trouble():
+    """Why the copy on the disk does not run, or ''."""
     if not (EXE.exists() and PT_CONFIG.exists()):
-        return False
+        return "files are missing"
     try:
-        return subprocess.run([str(EXE), "--version"], cwd=str(EXE.parent), capture_output=True, timeout=60, env=_env(), **_no_window()).returncode == 0
+        r = subprocess.run([str(EXE), "--version"], cwd=str(EXE.parent), capture_output=True, timeout=60, env=_env(), **_no_window())
     except subprocess.TimeoutExpired:
-        return True  # slow, not broken
-    except OSError:
-        return False
+        return ""  # slow, not broken
+    except OSError as e:
+        return str(e)
+    if r.returncode == 0:
+        return ""
+    said = (r.stderr or r.stdout).decode("utf-8", "replace").strip()[-200:]
+    return said or (f"stopped by the system, signal {-r.returncode}" if r.returncode < 0 else f"exit code {r.returncode}")
+
+
+def _sign(folder):
+    """Tor's builds for Apple chips come with a broken signature, and macOS kills such a program at once.
+    Their sha256 has been checked by now, so they get a local signature, as Homebrew does with what it installs."""
+    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+        with open(f, "rb") as x:
+            if x.read(4) not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):  # only programs and libraries
+                continue
+        r = subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(f)], capture_output=True, text=True)
+        if r.returncode:
+            print(f"tor: codesign {f.name}: {r.stderr.strip()[-200:]}", flush=True)
 
 
 async def install():
@@ -100,6 +121,8 @@ async def install():
         for dist in (*MIRRORS, COPY):
             try:
                 return await _download(dist, fetch)
+            except StartError:  # the same files everywhere: another site will not help
+                raise
             except Exception as e:
                 errors.append(f"{dist.split('/')[2]}: {type(e).__name__} {e}".strip()[:160])
                 print(f"tor: {errors[-1]}", flush=True)
@@ -107,6 +130,10 @@ async def install():
 
 
 class DownloadError(RuntimeError):
+    pass
+
+
+class StartError(RuntimeError):
     pass
 
 
@@ -154,8 +181,8 @@ async def _download(dist, fetch):
     finally:
         tmp.unlink(missing_ok=True)
         shutil.rmtree(new, ignore_errors=True)
-    if not await asyncio.to_thread(_works):
-        raise RuntimeError("the downloaded tor does not start")
+    if why := await asyncio.to_thread(_trouble):
+        raise StartError(why)
 
 
 def _unpack(archive, new):
@@ -163,6 +190,8 @@ def _unpack(archive, new):
     shutil.rmtree(new, ignore_errors=True)
     with tarfile.open(archive) as t:
         t.extractall(new, filter="data")
+    if sys.platform == "darwin":
+        _sign(new / "tor")
     shutil.rmtree(EXE.parent, ignore_errors=True)
     os.replace(new / "tor", EXE.parent)
 
@@ -280,7 +309,7 @@ async def _run():
         print(f"tor: {type(e).__name__}: {e}", flush=True)
         download = isinstance(e, DownloadError)
         _set("error", "Не удалось скачать Tor." if download else "Tor не запустился.", error="download" if download else "connect",
-             detail=(str(e) if download else f"{type(e).__name__}: {e}")[:400])
+             detail=(str(e) if isinstance(e, (DownloadError, StartError)) else f"{type(e).__name__}: {e}")[:400])
 
 
 def start():
