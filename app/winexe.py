@@ -23,10 +23,11 @@ def _block(key, value=b"", children=b"", text=False):
 
 
 def _version():
+    version = (ROOT / "VERSION").read_text("utf-8").strip()
     fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, 0x10000, 0, 0x10000, 0, 0x3F, 0, 0x40004, 1, 0, 0, 0)
     strings = b""
-    for k, v in {"CompanyName": "Efia", "FileDescription": "Efia", "FileVersion": "1.0", "InternalName": "Efia",
-                 "OriginalFilename": "Efia.exe", "ProductName": "Efia", "ProductVersion": "1.0"}.items():
+    for k, v in {"CompanyName": "Efia", "FileDescription": "Efia", "FileVersion": version, "InternalName": "Efia",
+                 "OriginalFilename": "Efia.exe", "ProductName": "Efia", "ProductVersion": version}.items():
         b = _block(k, (v + "\0").encode("utf-16le"), text=True)
         strings += b + b"\0" * (-len(b) % 4)
     info = _block("StringFileInfo", children=_block("040904b0", children=strings, text=True), text=True)

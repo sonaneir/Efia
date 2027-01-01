@@ -325,6 +325,13 @@ def style_window(title):
 
 def _theme_bg():
     """Window background shown while the page repaints (e.g. during resize): match the app theme."""
+    try:
+        from app.config import load_settings
+        theme = load_settings()["theme"]
+        if theme in ("light", "dark"):
+            return "#f4f3f0" if theme == "light" else "#141415"
+    except Exception:
+        pass
     if sys.platform == "win32":
         try:
             import winreg
@@ -392,6 +399,14 @@ def main():
         import uvicorn
         from app.server import app
         trace("app imported")
+        from app import update
+
+        def restart():  # closes the window, or just the server when there is none
+            if box.get("close"):
+                box["close"]()
+            else:
+                box["server"].should_exit = True
+        update.restart = restart
         box["server"] = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         return box["server"]
 
@@ -437,6 +452,7 @@ def main():
                                         background_color=bg, frameless=not mac, easy_drag=False, js_api=api,
                                         text_select=True)
             api._win = win
+            box["close"] = win.destroy
             trace("webview imported, window created")
 
             def on_loaded():

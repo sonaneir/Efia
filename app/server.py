@@ -1,16 +1,17 @@
 """HTTP API + static UI."""
 import asyncio
 import json
+import os
 import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor
+from . import agent, catalog, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor, update
 from .config import (CHATS, MCP_FILE, MCP_SERVERS, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
                      save_settings, write_text)
 from .mcp_manager import manager
@@ -24,6 +25,8 @@ async def lifespan(app):
     asyncio.create_task(manager.reload())
     models_manager.busy = lambda: bool(running)
     asyncio.create_task(models_manager.maintenance_loop())
+    if not os.environ.get("ORIN_NO_MAINTENANCE"):
+        asyncio.create_task(update.check_loop(load_settings))
     if (load_settings().get("proxy") or "").strip().lower() == "tor":
         tor.start()
     yield
@@ -67,7 +70,32 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    s = load_settings()  # written into the page: no flash of the wrong theme or of the hidden sidebar
+    theme = s["theme"] if s["theme"] in ("light", "dark") else "system"
+    page = (STATIC / "index.html").read_text("utf-8").replace("{{theme}}", theme).replace("{{version}}", update.VERSION)
+    return HTMLResponse(page.replace("{{sidebar}}", "" if s["sidebar"] else "no-side"))
+
+
+@app.get("/api/update")
+def update_info():
+    return update.info()
+
+
+@app.post("/api/update/check")
+async def update_check():
+    try:
+        return await update.check(load_settings())
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/update/install")
+async def update_install():
+    if running:
+        raise HTTPException(409, "Дождитесь конца ответа")
+    asyncio.create_task(update.install(load_settings(), CHATS.parent))
+    await asyncio.sleep(0)
+    return update.info()
 
 
 # ---------------------------------------------------------------- settings / models

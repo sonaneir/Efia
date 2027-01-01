@@ -60,6 +60,8 @@ document.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
   if (k === "n" || k === "т") { e.preventDefault(); $("#newChat").click(); }
+  if (k === "b" || k === "и") { e.preventDefault(); $("#sideBtn").click(); }
+  if ((k === "k" || k === "л") && document.body.classList.contains("no-side")) $("#sideBtn").click();
   if (k === "k" || k === "л") { e.preventDefault(); $("#chatSearch").focus(); $("#chatSearch").select(); }
 });
 $("#chatList").addEventListener("dblclick", e => { const item = e.target.closest(".chat-item"); if (item) renameChat(item.dataset.id); });
@@ -805,6 +807,41 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   if (b.dataset.tab === "models") { loadOllamaModels(); loadCatalog(); pollMedia(); }
   if (b.dataset.tab !== "skills") closeSkillEditor();
 });
+// ------------------------------------------------------------------ theme, sidebar, updates
+$("#themeBtn").onclick = async () => {
+  paintTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: document.documentElement.dataset.pref }) });
+};
+$("#sideBtn").onclick = async () => {
+  const hidden = document.body.classList.toggle("no-side"); closeChatMenu();
+  settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ sidebar: !hidden }) });
+};
+$("#showNew").onclick = () => $("#newChat").click();
+let upd = {}, updTimer;
+function showUpdate(u) {
+  upd = u;
+  const b = $("#version");
+  b.textContent = u.status === "downloading" ? "Скачиваю обновление…" : u.status === "restarting" ? "Перезапускаюсь…" : u.available ? `Обновить до ${u.latest}` : `Efia ${u.version}`;
+  b.classList.toggle("new", !!(u.available || u.status));
+  b.disabled = !!u.status;
+}
+async function pollUpdate() {
+  clearTimeout(updTimer);
+  try { const was = upd.status, u = await api("/api/update"); showUpdate(u); if (was && !u.status && u.error) toast(u.error, "err"); } catch {}
+  updTimer = setTimeout(pollUpdate, upd.status ? 700 : 600000);
+}
+$("#version").onclick = async () => {
+  try {
+    if (!upd.available) {
+      $("#version").textContent = "Проверяю обновления…";
+      const u = await api("/api/update/check", { method: "POST" }); showUpdate(u);
+      if (!u.available) return toast("У вас последняя версия");
+    }
+    if (!(await uiConfirm(`Обновить до ${upd.latest}?`, "Efia скачает новую версию и перезапустится. Чаты, настройки и модели останутся.", "Обновить"))) return;
+    showUpdate(await api("/api/update/install", { method: "POST" })); pollUpdate();
+  } catch (e) { showUpdate(upd); toast(e.message, "err"); }
+};
+
 // ------------------------------------------------------------------ language: asked on the first start, then one click away
 $("#langBtn span").textContent = LANG.toUpperCase();
 async function setLanguage(language) {
@@ -960,6 +997,7 @@ $("#saveSettings").onclick = async () => {
   dlg.querySelectorAll("[data-tool]").forEach(el => (s.tools[el.dataset.tool] = el.checked));
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify(s) });
   dlg.close(); renderToolBadges(); loadModels(); toast("Настройки сохранены");
+  paintTheme(settings.theme);
   applyLangSetting(settings.language);
 };
 
@@ -1360,6 +1398,7 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   $("#input").focus();
   refreshSkillList();
   setTimeout(checkModelNotice, 4000);
+  showUpdate(await api("/api/update")); updTimer = setTimeout(pollUpdate, 30000);
 })();
 
 // ------------------------------------------------------------------ live RAM / VRAM

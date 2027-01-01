@@ -33,6 +33,9 @@ DEFAULTS = {
     "temperature": 0.7,
     "num_ctx": 32768,                # Ollama only: context window
     "language": "",                  # interface language; "" = not chosen yet: English + a question on the first start; "auto" = follow the system
+    "theme": "system",               # system / light / dark
+    "sidebar": True,                 # the list of chats is shown
+    "check_updates": True,           # ask GitHub once a day whether there is a newer Efia
     "think": False,                  # Ollama: reasoning off -> faster answers, nothing hidden to wait for
     "auto_update_models": True,      # Ollama: re-pull models once a day
     "auto_delete_days": 30,          # Ollama: delete models unused this many days (0 = never); default model is kept

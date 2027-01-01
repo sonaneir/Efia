@@ -26,7 +26,7 @@ Using Claude Code, Codex, Cursor or another agent that can run commands on your 
 Install Efia, a desktop chat for local AI models, on this computer.
 
 1. Check the system: Windows 10/11 or macOS. Efia needs Git and Python 3.11 or newer, and on Windows also the Microsoft WebView2 runtime (Windows 11 already has it). If something is missing, tell me and ask before installing it (winget on Windows, Homebrew on macOS). Do this first: the install scripts ask questions in the terminal when something is missing.
-2. Clone https://github.com/sonaneir/Orin.git into my home folder. The app is called Efia, the repository is named Orin. If the folder is already there, run "git pull" in it instead and never delete its data/ folder.
+2. Clone https://github.com/sonaneir/Efia.git into my home folder. If the folder is already there, run "git pull" in it instead and never delete its data/ folder.
 3. In that folder run the installer, without administrator rights:
    Windows: powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
    macOS: ./install_mac.sh
@@ -53,8 +53,8 @@ Models also work without a suitable graphics card, only slower. One model takes 
 1. Download Efia (you need [Git](https://git-scm.com/downloads)) and run the installer:
 
    ```powershell
-   git clone https://github.com/sonaneir/Orin.git
-   cd Orin
+   git clone https://github.com/sonaneir/Efia.git
+   cd Efia
    powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
    ```
 
@@ -69,14 +69,18 @@ To keep it on the taskbar, right-click the icon of the running app → **Pin to 
 1. Download Efia and run the installer:
 
    ```bash
-   git clone https://github.com/sonaneir/Orin.git
-   cd Orin
+   git clone https://github.com/sonaneir/Efia.git
+   cd Efia
    ./install_mac.sh
    ```
 
    If Python is missing, the script offers to install it with Homebrew or opens python.org.
 
 2. Open **Efia** from Launchpad or Spotlight.
+
+### Updating
+
+The version is shown at the bottom left. When there is a newer one, **Update to …** appears in its place: one click downloads it and restarts Efia. Chats, settings and models stay. Click the version number to check right away. If something goes wrong, the previous version comes back.
 
 ### Ollama and the first model
 
@@ -168,7 +172,7 @@ A server is an ordinary program with access to your computer, so connect only th
 
 ### Appearance and languages
 
-The light and dark themes follow the system. The language is chosen on the first start (English by default) and can be changed with the button at the bottom left: English, Русский, Українська, Español, Deutsch, Français, Português, 中文.
+The theme is light, dark or the same as in the system: the button at the bottom left switches it. The sidebar can be hidden with the button at the top or `Ctrl+B`. The language is chosen on the first start (English by default) and can be changed with the button at the bottom left: English, Русский, Українська, Español, Deutsch, Français, Português, 中文.
 
 ![Light theme](docs/screenshots/light.png)
 
@@ -183,6 +187,7 @@ This is what goes to the internet:
 | Web search, opening pages, the recommended models list | search engine, websites, Hugging Face | yes, with Tor or a proxy |
 | Downloading and updating models | Ollama, Hugging Face | no, Ollama does this |
 | Downloading Ollama and the picture, video and sound models | GitHub, Hugging Face, ollama.com | no |
+| Checking for a new version of Efia once a day (can be turned off), updating it | GitHub | yes, with Tor or a proxy |
 | API models, if connected | their owner, including the message text | no |
 | MCP servers, if connected | depends on the server | no |
 
@@ -215,10 +220,12 @@ app/media_tools.py      the “draw” and “make a video” tools
 app/titles.py           chat names
 app/setup.py            installing and starting Ollama
 app/tor.py              built-in Tor
+app/update.py           the update button
 app/osinfo.py           memory and graphics card on different systems
 app/skills.py           skills
 app/mcp_manager.py      MCP servers
 static/                 interface and translations
 tests/check.py          checks of the server part, no models needed
+tests/check_update.py   checks of the update button
 data/                   your chats and settings, never in git
 ```
