@@ -179,8 +179,12 @@ body.native .winctl { display: flex; }
 body.mac .brandbar { height: 52px; }
 body.mac main { margin-top: 6px; }
 body.mac header { height: 42px; }
-body.mac:not(.full) .brandbar { padding-left: 84px; }
-body.mac.no-side:not(.full) header { padding-left: 80px; }
+/* like other Mac apps: the panel's button stands right after the system buttons and stays there when the panel is hidden */
+body.mac .brandbar > * { display: none; }
+body.mac #sideBtn { position: fixed; left: 88px; top: 26px; transform: translateY(-50%); z-index: 40; }
+body.mac.full #sideBtn { left: 14px; }
+body.mac.no-side header { padding-left: 120px; }
+body.mac.no-side.full header { padding-left: 46px; }
 .winctl button { width: 46px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text2); }
 .winctl button:hover { background: var(--hover); color: var(--text); }
 .winctl button.close:hover { background: #c42b1c; color: #fff; }
@@ -208,6 +212,12 @@ body.mac.no-side:not(.full) header { padding-left: 80px; }
 .thumb { max-height: 140px; border-radius: 8px; border: 1px solid var(--line); }
 .msg.assistant { font-size: 14px; line-height: 1.65; }
 .live { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 13px; color: var(--text2); }
+.ask-tor { margin: 8px 0 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; max-width: 440px; }
+.ask-tor b { font-weight: 600; }
+.ask-tor p { margin: 2px 0 10px; color: var(--text2); }
+.ask-tor div { display: flex; gap: 6px; }
+.ask-tor small { display: block; margin-top: 8px; font-size: 12px; color: var(--text3); }
+.ask-tor.waiting [data-t=wait] { display: none; }
 .live-spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--text); animation: spin .8s linear infinite; flex: none; }
 .live-text { background: linear-gradient(90deg, var(--text3) 0%, var(--text) 50%, var(--text3) 100%); background-size: 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

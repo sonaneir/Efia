@@ -234,9 +234,6 @@ class WindowApi:
 
     def maximize(self):
         """A frameless window maximized by Windows covers the taskbar, so fill the work area ourselves."""
-        if sys.platform == "darwin":
-            from app.system import macwindow
-            return macwindow.zoom(self._win)
         if sys.platform != "win32":
             return
         h = _STATE["hwnd"] or _hwnd()
@@ -252,10 +249,11 @@ class WindowApi:
         _frame(h, _STATE["max"])
         self._win.evaluate_js(f"document.body.classList.toggle('maxed', {str(_STATE['max']).lower()})")
 
-    def drag(self):
+    def zones(self, bars, busy):
+        """Mac: which parts of the page move the window, and the buttons inside them."""
         if sys.platform == "darwin":
             from app.system import macwindow
-            macwindow.drag(self._win)
+            macwindow.zones.update(bars=bars, busy=busy)
 
     def copy(self, text):
         """Clipboard from the page: WebView2 blocks navigator.clipboard for this app."""

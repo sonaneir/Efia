@@ -34,3 +34,4 @@ A spec can be its own pull request, which is best for large ideas: it is cheaper
 | 0007 | [Fresh prompts](0007-fresh-prompts.md) | done |
 | 0008 | [Search that finds, and an honest proxy label](0008-search-and-proxy.md) | done |
 | 0009 | [Mac: the whole window, and faster answers](0009-mac-window-and-speed.md) | accepted |
+| 0010 | [While Tor is not ready](0010-while-tor-is-not-ready.md) | accepted |

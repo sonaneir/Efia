@@ -1,11 +1,13 @@
 """The agent loop: stream from the model, run tool calls, repeat."""
 import asyncio
 import json
+import re
 import time
 import traceback
 import uuid
 
 from . import builtin_tools, skills
+from ..config import load_settings
 from ..generate import media_tools
 from ..models import providers
 from .mcp_manager import manager
@@ -16,7 +18,7 @@ def build_tools(s, chat, emit, before_media=None):
     schemas, dispatch = [], {}
     for name, on in s["tools"].items():
         if on and name in builtin_tools.SCHEMAS:
-            schemas.append(builtin_tools.SCHEMAS[name])
+            schemas.append(builtin_tools.schema(name))
             fn = builtin_tools.FUNCS[name]
             dispatch[name] = (lambda f: lambda a: f(s, **a))(fn)
         elif on and name in media_tools.SCHEMAS:
@@ -76,7 +78,8 @@ def _tool_guide(s):
 def system_prompt(s):
     parts = [s["system_prompt"].strip(),
              # to the hour: with minutes the beginning is new every minute, and the model reads the whole chat again each time
-             f"Current date and time: {time.strftime('%A, %Y-%m-%d')}, between {time.strftime('%H')}:00 and {time.strftime('%H')}:59.",
+             f"Today is {builtin_tools.today()}, between {time.strftime('%H')}:00 and {time.strftime('%H')}:59. The current year is {time.strftime('%Y')}. "
+             "What you learned in training is older than that: never take the year from memory.",
              f"Workspace folder for files: {s['workspace']}",
              _tool_guide(s)]
     sk = skills.list_skills()
@@ -89,6 +92,8 @@ def system_prompt(s):
             "\n<available_skills>\n" +
             "\n".join(f"<skill><name>{x['name']}</name><description>{x['description']}</description></skill>" for x in sk) +
             "\n</available_skills>")
+    parts.append(f"Remember: today is {builtin_tools.today()}. Whatever you remember as the newest, latest, current or best is from "
+                 "an earlier year: " + ("search before naming it." if s["tools"].get("web_search") else "say so when you name it."))
     parts.append("Write the answer in the language of the user's last message, whatever language these instructions, "
                  "tool results or web pages are in.")
     return "\n\n".join(parts)
@@ -119,6 +124,46 @@ async def _until_cancel(coro, cancel):
     except BaseException:
         pass
     return False, None
+
+
+def _no_stale_year(query, chat):
+    """Models add the last year of their training to a query by themselves ("benchmark 2025") and find old pages.
+    A year the user has written stays."""
+    asked = " ".join(str(m.get("content")) for m in chat["messages"] if m["role"] == "user")
+    now = int(time.strftime("%Y"))
+    for year in (str(now - 3), str(now - 2)):
+        if year not in asked:
+            query = re.sub(rf"(?<![\d.-]){year}(?![\d.-])", " ", query)
+    return " ".join(query.split())
+
+
+# tools that go online through Tor; while it is not connected, the person decides in the chat
+WEB = ("web_search", "fetch_url")
+without_tor = set()  # chats whose present answer may go directly: the person has pressed the button
+
+
+async def _tor_or_direct(chat, s, emit):
+    """Waits for Tor and tells the page how it goes. True: search directly, the person has chosen so."""
+    if (s.get("proxy") or "").strip().lower() != "tor":
+        return False
+    from ..system import tor
+    shown = None
+    if tor.status()["state"] == "off":
+        tor.start()
+    while not tor.ready():
+        if chat.get("id") in without_tor:
+            break
+        st = tor.status()
+        if st["state"] == "off" and (load_settings().get("proxy") or "").strip().lower() != "tor":
+            break  # switched off in the settings while the search was waiting
+        now = (st["state"], st["progress"])
+        if now != shown:
+            shown = now
+            emit({"type": "tor", "state": st["state"], "progress": st["progress"]})
+        await asyncio.sleep(0.2)
+    if shown:
+        emit({"type": "tor", "state": "over"})
+    return not tor.ready()
 
 
 async def run_direct(chat, s, emit, cancel, name, args):
@@ -207,6 +252,9 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
                 args = json.loads(tc["function"]["arguments"] or "{}")
             except json.JSONDecodeError:
                 args = {}
+            if name == "web_search" and (q := _no_stale_year(str(args.get("query") or ""), chat)):
+                args["query"] = q
+                tc["function"]["arguments"] = json.dumps(args, ensure_ascii=False)  # the chat shows what was really searched
             key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
             per_tool[name] = per_tool.get(name, 0) + 1
             emit({"type": "tool_start", "id": tc["id"], "name": name, "args": args})
@@ -226,7 +274,12 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
             else:
                 seen[key] = 0
                 try:
-                    ok, res = await _until_cancel(dispatch[name](args), cancel)
+                    run = dispatch[name]
+                    if name in WEB:
+                        ok, direct = await _until_cancel(_tor_or_direct(chat, s, emit), cancel)
+                        if direct:
+                            run = lambda a, f=builtin_tools.FUNCS[name]: f({**s, "proxy": ""}, **a)
+                    ok, res = (False, None) if cancel.is_set() else await _until_cancel(run(args), cancel)
                     if ok and isinstance(res, dict):
                         extra, res = res, res["text"]
                         shown = True

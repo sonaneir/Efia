@@ -141,7 +141,8 @@ def door_code(room: str) -&gt; str:
 <p>Normally websites see your own address when the model searches. To hide it, turn on Tor in <b>Settings → Tools</b>. It is downloaded and started by Efia. If your provider blocks Tor, Efia tries bridges by itself.</p>
 <ul>
 <li>The shield under the message box is green while Tor works and red when it does not. Click it to see the reason and try again.</li>
-<li>While Tor is not connected, search shows an error. It never falls back to your real address.</li>
+<li>If the model wants to search while Tor is not ready, the chat asks you: search without Tor this once, or wait. Without your press nothing goes out from your real address.</li>
+<li>Tor is downloaded from torproject.org, or from GitHub if that site does not open.</li>
 <li>Tor hides your address, not the text of the query. A name or address in it still gives you away.</li>
 <li>Ollama downloads models by itself, past Tor.</li>
 <li>Your own proxy goes into the same field: <code>socks5://127.0.0.1:9150</code>.</li>

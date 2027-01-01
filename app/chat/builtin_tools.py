@@ -5,6 +5,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -63,6 +64,20 @@ def web_client(s, timeout=20):
                              trust_env=not proxy)
 
 
+def today():
+    return f"{time.strftime('%A')}, {int(time.strftime('%d'))} {time.strftime('%B %Y')}"
+
+
+def schema(name):
+    """With the date in the search itself: models otherwise write the last year they remember into the query."""
+    sc = SCHEMAS[name]
+    if name != "web_search":
+        return sc
+    f = sc["function"]
+    return {**sc, "function": {**f, "description": f["description"] + f" Today is {today()}. For fresh information write the year "
+                               f"{time.strftime('%Y')} in the query or no year at all; an earlier year only if the user asks about it."}}
+
+
 def _fn(name, desc, props, required=()):
     return {"type": "function", "function": {
         "name": name, "description": desc,
@@ -114,7 +129,7 @@ async def web_search(s, query, max_results=6):
             return "Error: no search service answers right now. Do not guess the facts: tell the user that the search did not work."
     if not items:
         return "Nothing found. Try other words."
-    return "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
+    return f"Today is {today()}.\n\n" + "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
 
 
 async def _get(c, url):

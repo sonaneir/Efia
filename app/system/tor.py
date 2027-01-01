@@ -26,6 +26,16 @@ PT_CONFIG = DIR / "tor" / "pluggable_transports" / "pt_config.json"
 # official site first, then mirrors (torproject.org itself is blocked in some countries)
 MIRRORS = ["https://dist.torproject.org/torbrowser/", "https://tor.eff.org/dist/torbrowser/",
            "https://archive.torproject.org/tor-package-archive/torbrowser/"]
+# the same files on GitHub, for networks where no torproject.org site opens: Efia itself came from there.
+# A new version: put the files into a new release, then change the version and the sums here.
+COPY, COPY_VERSION = "https://github.com/sonaneir/Efia/releases/download/tor-16.0.4/", "16.0.4"
+COPY_SHA256 = {
+    "linux-aarch64": "e0d3c391e5e94a9052e2a88c3d37548923b6f4a1b6011645d399a0ee7932ce98",
+    "linux-x86_64": "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7",
+    "macos-aarch64": "cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8",
+    "macos-x86_64": "ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0",
+    "windows-x86_64": "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9",
+}
 PORT = 9077
 STALL = {"snowflake": 120}  # seconds without bootstrap progress before trying the next way in; the rest wait 45
 
@@ -81,13 +91,13 @@ def _works():
 
 
 async def install():
-    """Download + verify (sha256 from torproject.org) + unpack. Direct connection: it's Tor itself."""
+    """Download + verify (sha256 from torproject.org, or from this file for the copy on GitHub) + unpack. Direct connection: it's Tor itself."""
     if await asyncio.to_thread(_works):
         return
     DIR.mkdir(parents=True, exist_ok=True)
     errors = []
     for fetch in (_fetch, _curl):  # the system's curl knows its certificates and gets through where Python does not
-        for dist in MIRRORS:
+        for dist in (*MIRRORS, COPY):
             try:
                 return await _download(dist, fetch)
             except Exception as e:
@@ -102,7 +112,7 @@ class DownloadError(RuntimeError):
 
 async def _fetch(url, to=None):
     """Text of a page, or the file saved to `to`."""
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=10), follow_redirects=True) as c:
         if not to:
             return (await c.get(url)).raise_for_status().text
         async with c.stream("GET", url) as r:
@@ -117,7 +127,7 @@ async def _fetch(url, to=None):
 
 
 async def _curl(url, to=None):
-    cmd = ["curl", "-fsSL", "--connect-timeout", "15", "--speed-time", "40", "--speed-limit", "500", "--retry", "2", *(["-o", str(to)] if to else []), url]
+    cmd = ["curl", "-fsSL", "--connect-timeout", "10", "--speed-time", "30", "--speed-limit", "500", "--retry", "2", *(["-o", str(to)] if to else []), url]
     r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **_no_window())
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[-120:] or f"curl {r.returncode}")
@@ -126,15 +136,19 @@ async def _curl(url, to=None):
 
 async def _download(dist, fetch):
     _set("downloading", "Скачиваю Tor…", progress=0, error="", detail="")
-    ver = await _latest(fetch, dist)
-    name = f"tor-expert-bundle-{_bundle()}-{ver}.tar.gz"
-    m = re.search(r"([0-9a-f]{64})\s+" + re.escape(name), await fetch(f"{dist}{ver}/sha256sums-signed-build.txt"))
-    if not m:
-        raise RuntimeError("no checksum for " + name)
+    if dist == COPY:
+        name, where, sha = f"tor-expert-bundle-{_bundle()}-{COPY_VERSION}.tar.gz", COPY, COPY_SHA256[_bundle()]
+    else:
+        ver = await _latest(fetch, dist)
+        name, where = f"tor-expert-bundle-{_bundle()}-{ver}.tar.gz", f"{dist}{ver}/"
+        m = re.search(r"([0-9a-f]{64})\s+" + re.escape(name), await fetch(f"{where}sha256sums-signed-build.txt"))
+        if not m:
+            raise RuntimeError("no checksum for " + name)
+        sha = m.group(1)
     tmp, new = DIR / (name + ".part"), DIR / "new"
     try:
-        await fetch(f"{dist}{ver}/{name}", tmp)
-        if hashlib.sha256(tmp.read_bytes()).hexdigest() != m.group(1):
+        await fetch(where + name, tmp)
+        if hashlib.sha256(tmp.read_bytes()).hexdigest() != sha:
             raise RuntimeError("checksum does not match")
         await asyncio.to_thread(_unpack, tmp, new)
     finally:

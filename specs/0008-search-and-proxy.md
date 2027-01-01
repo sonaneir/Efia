@@ -10,7 +10,7 @@ The model asked for the latest Python and got help pages for Windows: DuckDuckGo
 
 - Search asks Exa, then Parallel: services open to AI programs without a key. DuckDuckGo and Bing are a reserve, and their links are dropped when they have nothing in common with the query. Efia does not get around captchas.
 - When nobody answers, the model is told that the search failed and not to guess. An own SearXNG still replaces all of them.
-- Under the message box stands what is true now: connecting, working or not working. A click opens the settings, with the reason and “Try again”. Nothing goes directly while the proxy is down.
+- Under the message box stands what is true now: connecting, working or not working. A click opens the settings, with the reason and “Try again”. Nothing goes directly by itself while the proxy is down ([0010](0010-while-tor-is-not-ready.md)).
 - Tor: a broken copy is downloaded again, a busy port is replaced by a free one, and the system's `curl` is tried when the usual way to download fails.
 
 ## Not included

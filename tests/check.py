@@ -380,6 +380,12 @@ def run(c, url, p, data):
         time.strftime = lambda f, h=h, m=m: now(f, (2027, 1, 1, h, m, 0, 4, 1, 0))
         try: starts.append(ag.system_prompt(dict(conf)))
         finally: time.strftime = now
+    sc = ag.build_tools({**conf, "tools": {"web_search": True}}, {"messages": []}, lambda e: None)[0][0]["function"]["description"]
+    check("the model is told today's date, in the search too", all(ag.builtin_tools.today() in x and now("%Y") in x for x in (ag.system_prompt(dict(conf)), sc)), sc)
+    y = int(now("%Y"))
+    talk = {"messages": [{"role": "user", "content": f"Compare A and B, not as in {y - 3}"}]}
+    got = ag._no_stale_year(f"A vs B {y - 3} {y - 2} {y - 1} {y} 1.{y - 2}", talk)
+    check("a stale year the user did not write leaves the query", got == f"A vs B {y - 3} {y - 1} {y} 1.{y - 2}", got)
     check("the beginning of a request is the same every minute", starts[0] == starts[1] == starts[2] != starts[3])
     from app.chat import builtin_tools, search
     got = search.parse_exa("Title: One\nURL: https://a.example/1\nPublished: 2026-10-28T08:44:08.000Z\nAuthor: N/A\nHighlights:\n# Big\n\ntext\n\n---\n\n"
@@ -425,6 +431,41 @@ def run(c, url, p, data):
     asyncio.run(tor._run())
     st = tor.status()
     check("Tor: a failed download says why", st["state"] == "error" and st["error"] == "download" and "no route" in st["detail"], st)
+
+    async def asked(then):
+        """A search while Tor is down: what the page is told, was it waiting, may it go directly."""
+        told, sets_tor = [], {**sets, "proxy": "tor"}
+        task = asyncio.ensure_future(ag._tor_or_direct({"id": "t"}, sets_tor, told.append))
+        await asyncio.sleep(0.5)
+        waited = not task.done()
+        then()
+        return told, waited, await asyncio.wait_for(task, 3)
+    told, waited, direct = asyncio.run(asked(lambda: ag.without_tor.add("t")))
+    check("Tor is down: the search waits for the person", waited and told[0]["state"] == "error", told)
+    check("a button lets one answer go without Tor", direct is True and told[-1]["state"] == "over", told)
+    ag.without_tor.discard("t")
+    real = tor.ready
+    told, waited, direct = asyncio.run(asked(lambda: setattr(tor, "ready", lambda: True)))
+    check("the search goes on by itself once Tor connects", waited and direct is False, told)
+    tor.ready = real
+
+    async def only_github(url, to=None):
+        if not url.startswith("https://github.com/"):
+            raise OSError("no route")
+        import io
+        import tarfile
+        with tarfile.open(to, "w:gz") as t:
+            t.addfile(tarfile.TarInfo("tor/tor"), io.BytesIO())
+    tor._fetch = tor._curl = only_github
+    asyncio.run(tor._run())
+    check("Tor: a changed file from GitHub is refused", "github.com: RuntimeError checksum" in tor.status()["detail"] and tor.EXE.read_bytes() == b"half of a file", tor.status())
+    works, unpack, unpacked, sha = tor._works, tor._unpack, [], tor.hashlib.sha256
+    tor._works = lambda: bool(unpacked)
+    tor._unpack = lambda *a: (unpack(*a), unpacked.append(1))
+    tor.hashlib.sha256 = lambda data: type("", (), {"hexdigest": lambda self: tor.COPY_SHA256[tor._bundle()]})()
+    asyncio.run(tor.install())
+    check("Tor: taken from GitHub when torproject.org does not open", unpacked == [1])
+    tor._works, tor._unpack, tor.hashlib.sha256 = works, unpack, sha
     tor._fetch, tor._curl = keep
     tor.state.update(state="ready")
     check("Tor: a stopped program is not shown as connected", tor.status()["state"] == "error")
