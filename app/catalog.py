@@ -5,7 +5,6 @@ keeps the trending recent ones (one per base model), picks a quantization that f
 this PC's video memory, and offers them as `hf.co/<repo>:<quant>` for Ollama to pull.
 """
 import asyncio
-import ctypes
 import json
 import re
 import subprocess
@@ -15,7 +14,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import model_traits
+from . import model_traits, osinfo
 from .config import DATA
 
 FILE = DATA / "catalog.json"
@@ -33,7 +32,7 @@ _building = None
 
 
 def hardware():
-    """{'vram_gb', 'ram_gb', 'gpu'} — cached."""
+    """{'vram_gb', 'ram_gb', 'gpu', 'unified'} — cached."""
     global _hw
     if _hw:
         return _hw
@@ -47,16 +46,13 @@ def hardware():
         vram = int(mb) / 1024
     except Exception:
         pass
-    ram = 0.0
-    if sys.platform == "win32":
-        class MS(ctypes.Structure):
-            _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
-                        ("avail", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
-                        ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
-        ms = MS(); ms.l = ctypes.sizeof(MS)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
-            ram = ms.total / 2**30
-    _hw = {"vram_gb": round(vram, 1), "ram_gb": round(ram, 1), "gpu": gpu}
+    apple = None if vram else osinfo.apple_gpu()
+    if apple:
+        vram, gpu = apple["vram_gb"], apple["name"]
+    mem = osinfo.ram()
+    ram = mem["total"] / 2**30 if mem else 0.0
+    _hw = {"vram_gb": round(vram, 1), "ram_gb": round(ram, 1), "gpu": gpu,
+           "unified": bool(apple)}  # unified: video memory IS the RAM (Apple Silicon)
     return _hw
 
 
@@ -97,7 +93,7 @@ def pick_quant(files, hw, params_b=None):
             if q not in by_q or "/" not in path:  # prefer files in the repo root
                 by_q[q] = size
     budget = max(hw["vram_gb"] - 1.5, 0) * 2**30  # leave room for the context cache
-    spill = budget + hw["ram_gb"] * 0.5 * 2**30
+    spill = budget + (0 if hw.get("unified") else hw["ram_gb"] * 0.5 * 2**30)
     ranked = [q for q in QUALITY if q in by_q]
     for q in ranked:  # best quality that fits fully in video memory
         if q != "Q5_K_M" or by_q[q] < budget * 0.8:

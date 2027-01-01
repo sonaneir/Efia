@@ -1,6 +1,6 @@
 """Tiny example MCP server (stdio). Hook it up in Settings → MCP:
 
-{"mcpServers": {"demo": {"command": "C:/Users/<you>/AppData/Local/LocalMind/venv/Scripts/python.exe",
+{"mcpServers": {"demo": {"command": "C:/path/to/Orin/.venv/Scripts/python.exe",
                          "args": ["<path-to>/examples/demo_mcp_server.py"]}}}
 """
 import random

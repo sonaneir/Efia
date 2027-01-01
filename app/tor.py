@@ -1,10 +1,11 @@
-"""Built-in Tor: downloads the official Tor Expert Bundle from torproject.org once, runs tor.exe
+"""Built-in Tor: downloads the official Tor Expert Bundle from torproject.org once, runs it
 in the background and exposes a SOCKS port. If plain Tor is blocked by the provider, it falls back
 to the bridges that ship with the bundle (obfs4, then snowflake)."""
 import asyncio
 import atexit
 import hashlib
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -17,7 +18,7 @@ import httpx
 from .config import DATA
 
 DIR = DATA / "tor"
-EXE = DIR / "tor" / "tor.exe"
+EXE = DIR / "tor" / ("tor.exe" if sys.platform == "win32" else "tor")
 PT_CONFIG = DIR / "tor" / "pluggable_transports" / "pt_config.json"
 # official site first, then mirrors (torproject.org itself is blocked in some countries)
 MIRRORS = ["https://dist.torproject.org/torbrowser/", "https://tor.eff.org/dist/torbrowser/",
@@ -30,6 +31,14 @@ state = {"state": "off", "progress": 0, "message": "", "mode": ""}
 _proc = None
 _task = None
 _lock = asyncio.Lock()
+
+
+def _bundle():
+    """Name of this computer's build in the Tor download folder."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    if sys.platform == "win32":
+        return "windows-x86_64"
+    return ("macos-" if sys.platform == "darwin" else "linux-") + ("aarch64" if arm else "x86_64")
 
 
 def status():
@@ -72,7 +81,7 @@ async def _download(dist):
     async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
         _set("downloading", "Скачиваю Tor с " + dist.split("/")[2] + "…", progress=0)
         ver = await _latest(c, dist)
-        name = f"tor-expert-bundle-windows-x86_64-{ver}.tar.gz"
+        name = f"tor-expert-bundle-{_bundle()}-{ver}.tar.gz"
         sums = (await c.get(f"{dist}{ver}/sha256sums-signed-build.txt")).text
         m = re.search(r"([0-9a-f]{64})\s+" + re.escape(name), sums)
         if not m:
@@ -97,7 +106,7 @@ async def _download(dist):
         t.extractall(DIR, filter="data")
     tmp.unlink(missing_ok=True)
     if not EXE.exists():
-        raise RuntimeError("в архиве нет tor.exe")
+        raise RuntimeError("в архиве нет программы tor")
 
 
 # ---------------------------------------------------------------- run
@@ -108,10 +117,10 @@ def _torrc(mode):
              "AvoidDiskWrites 1", "Log notice stdout"]
     if mode != "direct":
         pt = json.loads(PT_CONFIG.read_text(encoding="utf-8"))
-        base = PT_CONFIG.parent
         for line in pt.get("pluggableTransports", {}).values():
-            # "obfs4,... exec ${pt_path}lyrebird.exe" -> absolute path
-            lines.append("ClientTransportPlugin " + line.replace("${pt_path}", base.as_posix() + "/"))
+            # already a full torrc line: "ClientTransportPlugin obfs4,... exec ${pt_path}lyrebird.exe".
+            # The path is relative to tor's working folder: torrc can't quote a path with spaces.
+            lines.append(line.replace("${pt_path}", "pluggable_transports/"))
         bridges = pt.get("bridges", {}).get(mode, [])
         if not bridges:
             raise RuntimeError(f"нет встроенных мостов {mode}")
@@ -137,8 +146,9 @@ atexit.register(_kill)
 
 
 def _kill_orphans():
-    """A tor.exe left behind by a crashed Orin would hold the port."""
+    """A tor process left behind by a crashed Orin would hold the port."""
     if sys.platform != "win32":
+        subprocess.run(["pkill", "-f", "^" + re.escape(str(EXE))], capture_output=True)
         return
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='tor.exe'\" | "
           f"Where-Object {{ $_.ExecutablePath -eq '{EXE}' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}")

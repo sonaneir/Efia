@@ -78,7 +78,7 @@ SCHEMAS = {
     "read_file": _fn("read_file", "Прочитать текстовый файл.", {"path": {"type": "string"}}, ["path"]),
     "write_file": _fn("write_file", "Создать или перезаписать текстовый файл в рабочей папке.",
                       {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
-    "run_command": _fn("run_command", "Выполнить команду оболочки (PowerShell на Windows) в рабочей папке. Таймаут 120 c.",
+    "run_command": _fn("run_command", f"Выполнить команду {'PowerShell' if sys.platform == 'win32' else 'sh'} в рабочей папке. Таймаут 120 c.",
                        {"command": {"type": "string"}}, ["command"]),
 }
 

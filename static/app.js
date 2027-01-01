@@ -643,7 +643,7 @@ $("#toolBadges").onclick = async e => {
   const b = e.target.closest(".qtool"); if (!b) return;
   const spec = QUICK_TOOLS.find(x => x[0] === b.dataset.k), keys = spec[3] || [spec[0]];
   const on = !b.classList.contains("on");
-  if (on && spec[0] === "run_command" && !(await uiConfirm("Разрешить команды?", "Модель сможет сама запускать команды PowerShell на этом компьютере.", "Разрешить"))) return;
+  if (on && spec[0] === "run_command" && !(await uiConfirm("Разрешить команды?", "Модель сможет сама запускать команды терминала на этом компьютере.", "Разрешить"))) return;
   const tools = Object.fromEntries(keys.map(k => [k, on]));
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ tools }) });
   renderToolBadges();
@@ -951,7 +951,9 @@ async function checkModelNotice() {
 document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => window.pywebview?.api?.[b.dataset.win]?.());
 document.querySelector(".brandbar").ondblclick = e => { if (!e.target.closest("button")) window.pywebview?.api?.maximize?.(); };
 $("header").ondblclick = e => { if (e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
-window.addEventListener("pywebviewready", () => document.body.classList.add("native"));
+// on a Mac the window keeps its native title bar and edges, so ours stay hidden
+const IS_MAC = /Mac/.test(navigator.platform);
+window.addEventListener("pywebviewready", () => { if (!IS_MAC) document.body.classList.add("native"); });
 document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   if (e.button === 0) {
     e.preventDefault();

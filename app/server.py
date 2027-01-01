@@ -332,13 +332,15 @@ def export_chat(cid: str):
 
 @app.post("/api/open-folder")
 async def open_folder(req: Request):
-    """Shows a file we created in Explorer."""
+    """Shows a file we created in Explorer / Finder."""
     import os
     import subprocess
+    import sys
     from pathlib import Path
     p = Path((await req.json()).get("path", ""))
     if p.exists() and p.parent == Path.home() / "Downloads":
-        subprocess.Popen(["explorer", "/select,", str(p)])
+        cmd = {"win32": ["explorer", "/select,", str(p)], "darwin": ["open", "-R", str(p)]}
+        subprocess.Popen(cmd.get(sys.platform, ["xdg-open", str(p.parent)]))
     return {"ok": True}
 
 

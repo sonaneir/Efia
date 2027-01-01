@@ -7,22 +7,9 @@ import time
 
 import httpx
 
+from .osinfo import ram
+
 _cache = {"t": 0, "v": None}
-
-
-def ram():
-    if sys.platform != "win32":
-        return None
-    import ctypes
-
-    class MS(ctypes.Structure):
-        _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
-                    ("avail", ctypes.c_ulonglong), ("pt", ctypes.c_ulonglong), ("pa", ctypes.c_ulonglong),
-                    ("vt", ctypes.c_ulonglong), ("va", ctypes.c_ulonglong), ("ve", ctypes.c_ulonglong)]
-    m = MS()
-    m.len = ctypes.sizeof(MS)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return {"used": m.total - m.avail, "total": m.total}
 
 
 def _nvidia():

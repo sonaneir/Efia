@@ -177,6 +177,10 @@ def _restore_geometry(h):
 
 
 def _set_clipboard(text):
+    if sys.platform == "darwin":
+        import subprocess
+        return subprocess.run(["pbcopy"], input=text.encode("utf-8"),
+                              env={**os.environ, "LC_CTYPE": "UTF-8"}).returncode == 0
     if sys.platform != "win32":
         return False
     import ctypes
@@ -218,8 +222,10 @@ class WindowApi:
 
     def maximize(self):
         """A frameless window maximized by Windows covers the taskbar, so fill the work area ourselves."""
+        if sys.platform != "win32":
+            return
         h = _STATE["hwnd"] or _hwnd()
-        if not h or sys.platform != "win32":
+        if not h:
             return
         if _STATE["max"]:
             _place(h, _STATE["normal"] or _rect(h))
@@ -317,7 +323,24 @@ def _theme_bg():
             return "#f4f3f0" if light else "#141415"
         except OSError:
             pass
+    elif sys.platform == "darwin":
+        import subprocess
+        r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True)
+        return "#141415" if "Dark" in r.stdout else "#f4f3f0"
     return "#141415"
+
+
+def _mac_identity():
+    """Dock icon and menu name: otherwise macOS shows Python's."""
+    try:
+        import AppKit
+        info = AppKit.NSBundle.mainBundle().infoDictionary()
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "Orin"
+        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.png")
+        AppKit.NSApplication.sharedApplication().setApplicationIconImage_(
+            AppKit.NSImage.alloc().initWithContentsOfFile_(icon))
+    except Exception as e:
+        print(f"mac identity: {e}")
 
 
 APP_ID = "Orin.Desktop"  # keep in sync with install_shortcuts.ps1
@@ -395,9 +418,12 @@ def main():
             import webview
             api = WindowApi()
             bg = _theme_bg()
+            mac = sys.platform == "darwin"  # native title bar there: our frameless window code is Windows-only
+            if mac:
+                _mac_identity()
             win = webview.create_window("Orin", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
                                         min_size=(820, 560), hidden=True,
-                                        background_color=bg, frameless=True, easy_drag=False, js_api=api,
+                                        background_color=bg, frameless=not mac, easy_drag=False, js_api=api,
                                         text_select=True)
             api._win = win
             trace("webview imported, window created")
@@ -428,11 +454,19 @@ def main():
 
             win.events.loaded += on_loaded
             win.events.closing += _save_geometry
+            if mac:
+                def stop_server():
+                    # Cmd+Q ends the process right after this event, without returning from webview.start():
+                    # stop Tor and unload the models here
+                    if box.get("server"):
+                        box["server"].should_exit = True
+                    t.join(6)
+                win.events.closing += stop_server
             def go():
                 if wait_server():
                     win.load_url(url)
                 else:
-                    win.load_html("<body style='font:14px Segoe UI;padding:30px'>Orin: сервер не запустился, см. data/localmind.log</body>")
+                    win.load_html("<body style='font:14px system-ui;padding:30px'>Orin: сервер не запустился, см. data/localmind.log</body>")
                     win.show()
 
             webview.start(go)
