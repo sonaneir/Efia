@@ -62,6 +62,9 @@ jobs:
         run: |
           "$PY" -m compileall -q main.py app tests examples
           "$PY" -c "import webview, socks"
+      - name: Specs
+        run: |
+          "$PY" tests/check_specs.py
       - name: Server checks
         run: |
           "$PY" tests/check.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep -v '^ok' out.txt | tail -c 2000 | tr '\n' '|')"; exit 1; }

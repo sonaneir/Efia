@@ -13,6 +13,7 @@ body:
     id: idea
     attributes:
       label: How it could work
+      description: What would you see and press? If it is accepted, this becomes a spec in specs/.
   - type: checkboxes
     id: help
     attributes:

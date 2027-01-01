@@ -23,9 +23,10 @@ There is no build step: change a file and reload the page (restart for Python fi
 
 ## Make a change
 
-1. Create a branch from `main`: `git switch -c short-name`.
-2. Make one change per pull request.
-3. Run the checks. They need no models and no graphics card:
+1. For a new feature or changed behaviour, start with a spec: [specs/README.md](specs/README.md). Fixes, texts and translations do not need one.
+2. Create a branch from `main`: `git switch -c short-name`.
+3. Make one change per pull request.
+4. Run the checks. They need no models and no graphics card:
 
    ```
    .venv\Scripts\python tests\check.py        # Windows
@@ -33,11 +34,11 @@ There is no build step: change a file and reload the page (restart for Python fi
    ```
 
    After changing the updater, also run `tests/check_update.py`.
-4. Open a pull request. GitHub installs Efia from scratch on Windows, macOS and Linux and runs the same checks. It can be merged when they are green.
+5. Open a pull request. GitHub installs Efia from scratch on Windows, macOS and Linux and runs the same checks. It can be merged when they are green.
 
 ## Rules of the project
 
-- **Both systems.** Nothing may depend on one computer, graphics card, path or user name.
+- **All three systems.** Nothing may depend on one computer, graphics card, path or user name.
 - **Privacy.** With Tor or a proxy on, no request may go out directly. An error is better.
 - **Languages.** Interface text in the code is Russian and serves as the key in `static/i18n.js`. Add every new text there in all languages, in the order en, uk, es, de, fr, pt, zh. A machine translation is fine, say so in the pull request. Everything the model reads is in English.
 - **Design.** Calm and neutral, light and dark. No bright colours and no native dialogs.

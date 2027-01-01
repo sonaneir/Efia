@@ -2,6 +2,8 @@
 
 <!-- One or two sentences. Link the issue if there is one: "Closes #12". -->
 
+Spec: <!-- specs/NNNN-name.md, or "not needed" for a fix, text or translation: see specs/README.md -->
+
 ## How it was checked
 
 - [ ] `tests/check.py` passes

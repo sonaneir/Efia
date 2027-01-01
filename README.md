@@ -280,6 +280,7 @@ tests/check.py          checks of the server part, no models needed
 tests/check_update.py   checks of the update button
 tests/check_window.py   opens the real window
 docs/                   website with the guide
+specs/                  what every feature must do, and the proof
 data/                   your chats and settings, never in git
 ```
 

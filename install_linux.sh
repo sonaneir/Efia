@@ -51,10 +51,11 @@ echo "Installing dependencies (about 200 MB, the window is drawn by Qt) ..."
 missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
 if [ -n "$missing" ]; then
   echo "Missing system libraries: $missing"
-  packages "libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-xkb1 libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 libdbus-1-3 libfontconfig1 libnss3 libasound2t64 libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1" \
-           "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil nss alsa-lib libglvnd-egl libXcomposite libXdamage libXrandr libXtst libxkbfile" \
-           "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil nss alsa-lib libglvnd libxcomposite libxdamage libxrandr libxtst libxkbfile" \
-           "libxcb-cursor0 libxkbcommon-x11-0 mozilla-nss libasound2 libXcomposite1 libXdamage1 libXrandr2 libXtst6 libxkbfile1" \
+  sound=libasound2t64; apt-cache show $sound >/dev/null 2>&1 || sound=libasound2  # renamed in newer Debian and Ubuntu
+  packages "libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-xkb1 libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 libxcb-util1 libdbus-1-3 libfontconfig1 libpulse0 libva2 libva-drm2 libnss3 $sound libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1" \
+           "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util nss alsa-lib pulseaudio-libs libva libglvnd-egl libXcomposite libXdamage libXrandr libXtst libxkbfile" \
+           "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util nss alsa-lib libpulse libva libglvnd libxcomposite libxdamage libxrandr libxtst libxkbfile" \
+           "libxcb-cursor0 libxkbcommon-x11-0 mozilla-nss libasound2 libpulse0 libva2 libva-drm2 libxcb-util1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libXcomposite1 libXdamage1 libXrandr2 libXtst6 libxkbfile1" \
     || true
   missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
   [ -z "$missing" ] || echo "Still missing: $missing. Until they are there, Efia opens in your browser instead of its own window."
