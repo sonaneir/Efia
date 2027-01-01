@@ -573,13 +573,18 @@ def run(c, url, p, data):
     tor._fetch = tor._curl = only_github
     asyncio.run(tor._run())
     check("Tor: a changed file from GitHub is refused", "github.com: RuntimeError checksum" in tor.status()["detail"] and tor.EXE.read_bytes() == b"half of a file", tor.status())
-    works, unpack, unpacked, sha = tor._works, tor._unpack, [], tor.hashlib.sha256
-    tor._works = lambda: bool(unpacked)
+    works, unpack, unpacked, sha = tor._trouble, tor._unpack, [], tor.hashlib.sha256
+    tor._trouble = lambda: "" if unpacked else "files are missing"
     tor._unpack = lambda *a: (unpack(*a), unpacked.append(1))
     tor.hashlib.sha256 = lambda data: type("", (), {"hexdigest": lambda self: tor.COPY_SHA256[tor._bundle()]})()
     asyncio.run(tor.install())
     check("Tor: taken from GitHub when torproject.org does not open", unpacked == [1])
-    tor._works, tor._unpack, tor.hashlib.sha256 = works, unpack, sha
+    tried, unpacked[:] = [], []
+    tor._trouble = lambda: tried.append(1) or "stopped by the system, signal 9"
+    asyncio.run(tor._run())
+    st = tor.status()
+    check("Tor: a program that does not start is not downloaded again and again", len(tried) == 2 and st["error"] == "connect" and st["detail"].endswith("signal 9"), (tried, st))
+    tor._trouble, tor._unpack, tor.hashlib.sha256 = works, unpack, sha
     tor._fetch, tor._curl = keep
     tor.state.update(state="ready")
     check("Tor: a stopped program is not shown as connected", tor.status()["state"] == "error")

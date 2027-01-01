@@ -939,6 +939,7 @@ $("#toolBadges").onclick = async e => {
 document.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => {
   $("#proxyInput").value = b.dataset.proxy; $("#proxyResult").textContent = "";
   if (b.dataset.proxy === "tor") { anon = { state: "starting" }; api("/api/settings", { method: "POST", body: JSON.stringify({ proxy: "tor" }) }).then(s => { settings = s; renderToolBadges(); pollTor(); }); }
+  else pollTor();  // another way is chosen: what happened to Tor no longer matters
 });
 let torTimer = null;
 async function pollTor() {

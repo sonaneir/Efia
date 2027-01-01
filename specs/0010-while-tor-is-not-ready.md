@@ -13,6 +13,7 @@ With Tor chosen but still downloading, or broken, a search waited for up to 90 s
 - If Tor does not work, the second button is **Try again**.
 - Without a press nothing goes directly. The choice ends with the answer. Stop works as always.
 - Tor is downloaded from torproject.org. If none of its sites opens, the same files are taken from a release of Efia on GitHub, and only if their sha256 is the one written in the code.
+- Tor's builds for Apple chips come with a broken signature, and macOS kills them at once. After the sha256 check Efia signs them locally.
 
 ## Not included
 
@@ -25,6 +26,8 @@ A proxy of your own: if it is down, the search still shows an error. The list of
 - [x] C3. It goes on once Tor connects → check: "the search goes on by itself once Tor connects"
 - [x] C4. Tor comes from GitHub if need be → check: "Tor: taken from GitHub when torproject.org does not open"
 - [x] C5. A changed file is not used → check: "Tor: a changed file from GitHub is refused"
+- [x] C7. macOS accepts the signatures of Tor's programs → check: "Tor on a Mac has good signatures"
+- [x] C8. A Tor that does not start says so, with the reason → check: "Tor: a program that does not start is not downloaded again and again"
 - [ ] C6. Tor works on the author's MacBook → by hand: Settings → Tools, turn on Tor
 
 ## Plan
@@ -35,4 +38,5 @@ A proxy of your own: if it is down, the search still shows an error. The list of
 
 - [x] T1. The choice in the chat (C1, C2, C3)
 - [x] T2. The copy on GitHub (C4, C5)
+- [x] T4. The signature on a Mac (C7, C8)
 - [ ] T3. Try on the MacBook (C6)
