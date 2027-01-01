@@ -10,11 +10,13 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import engine
 from .config import DATA, load_settings
 
 job = {"status": "", "completed": 0, "total": 0, "error": ""}  # "" | downloading | installing | starting | error
 _task = None
 WIN_URL = "https://ollama.com/download/OllamaSetup.exe"
+LINUX_COMMAND = "curl -fsSL https://ollama.com/install.sh | sh"  # needs the password, so the user runs it
 MAC_URL = "https://ollama.com/download/Ollama-darwin.zip"
 
 
@@ -52,21 +54,23 @@ async def status():
     local = urlparse(_base()).hostname in ("localhost", "127.0.0.1", "::1")
     state = "running" if n is not None else "remote" if not local else "stopped" if find_ollama() else "missing"
     return {"ollama": state, "models": n or 0, "job": job if job["status"] else None,
-            "can_install": sys.platform in ("win32", "darwin"), "api": bool(load_settings().get("providers"))}
+            "can_install": sys.platform in ("win32", "darwin"),
+            "command": LINUX_COMMAND if sys.platform.startswith("linux") else "", "api": bool(load_settings().get("providers"))}
 
 
-def start():
-    """Install Ollama if it is missing, then make sure it is running."""
+def start(update=False):
+    """Install Ollama if it is missing (or replace it with the newest version), then make sure it is running."""
     global _task
     if _task and not _task.done():
         return
     job.update(status="starting", completed=0, total=0, error="")
-    _task = asyncio.create_task(_run())
+    _task = asyncio.create_task(_run(update))
 
 
-async def _run():
+async def _run(update=False):
     try:
-        if not find_ollama():
+        old = await engine.installed() if update else None
+        if update or not find_ollama():
             await _install()
         if await _models() is None:
             job["status"] = "starting"
@@ -81,13 +85,24 @@ async def _run():
                     break
             else:
                 raise RuntimeError("Ollama не запустилась за минуту. Запустите её вручную.")
+        if old:
+            for _ in range(20):  # the new one may need a moment to take over
+                if (now := await engine.installed()) and now != old:
+                    break
+                await asyncio.sleep(1)
+            else:
+                raise RuntimeError("Ollama не обновилась. Обновите её вручную: ollama.com/download")
         job["status"] = ""
     except Exception as e:
         job.update(status="error", error=(str(e) or type(e).__name__)[:300])
 
 
 async def download(url, target):
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
+    from .builtin_tools import tor_wait, web_client
+    s = load_settings()
+    if err := await tor_wait(s):
+        raise RuntimeError(err)
+    async with web_client(s, timeout=httpx.Timeout(60, connect=15)) as c:
         async with c.stream("GET", url) as r:
             r.raise_for_status()
             job["total"] = int(r.headers.get("content-length") or 0)
@@ -108,7 +123,33 @@ def signed_by_ollama(path):
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(path)], capture_output=True).returncode == 0
 
 
+async def _quit_ollama_mac():
+    """Closes the app and its server, and nothing else that is called ollama."""
+    for sig in ("-TERM", "-KILL"):
+        await asyncio.to_thread(subprocess.run, ["pkill", sig, "-f", "/Ollama.app/Contents/"], capture_output=True)
+        for _ in range(20):
+            if await _models() is None:
+                return
+            await asyncio.sleep(0.5)
+
+
+def _swap(new, dest, aside):
+    """Puts the new app in place of the old one. If that fails, the old one goes back."""
+    if dest.exists():
+        shutil.move(str(dest), str(aside))
+    try:
+        shutil.move(str(new), str(dest))
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)
+        if aside.exists():
+            shutil.move(str(aside), str(dest))
+        raise
+
+
 async def _install():
+    have = find_ollama()
+    if sys.platform == "darwin" and have and have[0] != "open":
+        raise RuntimeError("Ollama установлена через Homebrew. Обновите её командой: brew upgrade ollama")
     job["status"] = "downloading"
     tmp = DATA / "setup"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -120,7 +161,7 @@ async def _install():
             job["status"] = "installing"
             if not await asyncio.to_thread(signed_by_ollama, exe):
                 raise RuntimeError("Подпись установщика Ollama не подтвердилась, он удалён.")
-            p = await asyncio.create_subprocess_exec(str(exe), "/SILENT", "/NORESTART")
+            p = await asyncio.create_subprocess_exec(str(exe), "/SILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS")
             if await p.wait():
                 raise RuntimeError("Установка Ollama не завершилась.")
         elif sys.platform == "darwin":
@@ -131,9 +172,15 @@ async def _install():
             app = tmp / "Ollama.app"
             if r.returncode or not await asyncio.to_thread(signed_by_ollama, app):
                 raise RuntimeError("Подпись Ollama не подтвердилась, загруженный файл удалён.")
-            dest = Path("/Applications") if os.access("/Applications", os.W_OK) else Path.home() / "Applications"
-            dest.mkdir(exist_ok=True)
-            await asyncio.to_thread(shutil.move, str(app), str(dest / "Ollama.app"))
+            if have:
+                dest = Path(have[-1])
+                if not os.access(dest.parent, os.W_OK):
+                    raise RuntimeError("Нет прав заменить Ollama. Обновите её вручную: ollama.com/download")
+                await _quit_ollama_mac()
+            else:
+                dest = (Path("/Applications") if os.access("/Applications", os.W_OK) else Path.home() / "Applications") / "Ollama.app"
+                dest.parent.mkdir(exist_ok=True)
+            await asyncio.to_thread(_swap, app, dest, tmp / "Old.app")
         else:
             raise RuntimeError("Установите Ollama командой с сайта ollama.com/download")
     finally:

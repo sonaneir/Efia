@@ -83,7 +83,7 @@ body.no-side #sidebar { margin-left: -248px; visibility: hidden; transition: mar
 body.no-side main { margin-left: 8px; }
 body.no-side.maxed main { margin-left: 0; border-left: 0; }
 #showNew { display: none; }
-body.no-side #showNew { display: grid; }
+body.no-side #showNew { display: flex; }
 header .icon-btn + .icon-btn { margin-left: -6px; }
 header .icon-btn + .model-pill { margin-left: -4px; }
 .side-ver { align-self: flex-start; margin: 3px 0 0; padding: 2px 8px; border: 0; box-shadow: none; background: none; color: var(--text3); font: 11px var(--font); cursor: pointer; }
@@ -92,6 +92,13 @@ header .icon-btn + .model-pill { margin-left: -4px; }
 .brandbar { display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 4px 0 8px; font-weight: 600; font-size: 13.5px; letter-spacing: -.01em; }
 .brandbar img { width: 20px; height: 20px; border-radius: 5px; }
 .brandbar span { flex: 1; }
+.new-chat { display: flex; align-items: center; gap: 8px; flex: none; height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); box-shadow: var(--shadow-sm); color: var(--text); font: 500 13px var(--font); text-align: left; white-space: nowrap; cursor: pointer; }
+.new-chat svg { width: 15px; height: 15px; flex: none; }
+.new-chat span { flex: 1; }
+.new-chat kbd { color: var(--text3); font: 11px var(--font); }
+#newChat { margin: 0 10px 8px; }
+#showNew { height: 28px; padding: 0 10px 0 7px; gap: 6px; }
+@media (max-width: 1000px) { #showNew { width: 28px; padding: 0; justify-content: center; } #showNew span { display: none; } }
 .side-label { font-size: 11.5px; font-weight: 500; color: var(--text3); padding: 12px 8px 4px; }
 #chatList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .chat-item { display: flex; align-items: center; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--text2); cursor: pointer; }
@@ -238,6 +245,9 @@ details.tool > summary { padding: 4px 0; }
 .tool.failed .dot { background: var(--err); }
 .tool .label { color: var(--text3); font-size: 11px; font-weight: 500; padding: 6px 0 3px; }
 .tool pre { margin: 0 0 6px; background: var(--code); border: 1px solid var(--line); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow-y: auto; font-size: 11.5px; font-family: var(--mono); }
+.ofix { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 7px; font-size: 13px; color: var(--text2); }
+.ofix[hidden] { display: none; }
+.ofix-t { flex: 1 1 260px; }
 .error { color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); background: color-mix(in srgb, var(--err) 6%, transparent); border-radius: 7px; padding: 8px 11px; margin: 8px 0; white-space: pre-wrap; font-size: 13px; }
 .actions { opacity: 0; transition: opacity .12s; margin-top: 4px; display: flex; gap: 2px; margin-left: -8px; }
 .msg.assistant:hover .actions { opacity: 1; }
@@ -466,6 +476,8 @@ button.done { color: var(--ok); }
 #sysmon .sm-bar i { display: block; height: 100%; width: 0; background: var(--text2); border-radius: 2px; transition: width .6s, background .3s; }
 #sysmon .sm.warn .sm-bar i { background: var(--warn); } #sysmon .sm.warn .sm-v { color: var(--warn); }
 #sysmon .sm.full .sm-bar i { background: var(--err); } #sysmon .sm.full .sm-v { color: var(--err); }
+#sysmon .pct .sm-v { min-width: 30px; }
+@media (max-width: 1240px) { body:not(.apple) #sysmon .pct { display: none; } }
 @media (max-width: 900px) { #sysmon .sm-bar { display: none; } }
 
 /* chat search */

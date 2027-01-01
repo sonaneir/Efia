@@ -35,12 +35,13 @@ def friendly_error(e, s=None):
             provider = find(s["model"], s)[0]["name"]
         except ProviderError:
             pass
-    if not provider and ("unknown pre-tokenizer" in low or "unknown model architecture" in low or "error loading model" in low):
-        return ("Эта модель не запускается в текущей версии Ollama — её формат слишком новый. "
-                "Обновите Ollama (ollama.com/download) или запустите модель в LM Studio или llama.cpp и подключите его "
-                "в настройках. Подробности: " + t[:300])
     if no_memory(t):
         return "Модели не хватило памяти: её занимает другая программа или модель слишком большая. Закройте игры и тяжёлые программы или выберите модель поменьше."
+    if not provider and ("unknown pre-tokenizer" in low or "unknown model architecture" in low):
+        m = re.search(r"unknown (?:model architecture|pre-tokenizer type): '([^']+)'", t)
+        return f"Установленная Ollama не знает формат этой модели ({m.group(1) if m else '?'})."  # the page adds the update button
+    if not provider and "error loading model" in low:
+        return "Ollama не смогла загрузить эту модель. Подробности: " + t[:300]
     if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
         if provider:
             return f"{provider} не отвечает. Проверьте адрес и что сервер запущен."

@@ -1,101 +1,106 @@
 <div align="center">
-  <img src="static/icon.png" width="88" alt="">
-  <h1>Efia</h1>
-  <p>A Claude Desktop-style chat for models that run on your own computer.<br>
-  Searches the web, makes pictures and video, works with files, understands skills and MCP.</p>
-  <p><sub>Efia comes from the Greek <i>ευφυΐα</i>, “intelligence”.</sub></p>
-  <p>
-    <a href="#ask-your-agent-to-install-it">Install with an agent</a> ·
-    <a href="#installation">Installation</a> ·
-    <a href="#features">Features</a> ·
-    <a href="#privacy">Privacy</a> ·
-    <a href="#troubleshooting">Troubleshooting</a> ·
-    <a href="#development">Development</a>
-  </p>
+
+<img src="static/icon.png" width="96" alt="Efia logo">
+
+# Efia
+
+**A desktop AI app that runs on your own computer.**<br>
+Chat, web search, files, pictures, video and speech, with local models and no subscription.
+
+<a href="https://github.com/sonaneir/Efia/actions/workflows/checks.yml"><img src="https://github.com/sonaneir/Efia/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-55657f" alt="MIT license"></a>
+<a href="#installation"><img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-55657f" alt="Windows, macOS and Linux"></a>
+
+[Install](#installation) · [Guide](https://sonaneir.github.io/Efia/guide.html) · [Features](#features) · [Privacy](#privacy) · [Help](#troubleshooting) · [Contribute](CONTRIBUTING.md)
+
+<a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
+
+<sub><a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4">Watch the trailer with sound</a> · 52 seconds</sub>
+
 </div>
 
-<div align="center">
-  <a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
-  <p><sub><a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4">Watch the trailer with sound</a> (52 seconds)</sub></p>
-</div>
+## What is Efia
 
-![An answer with web search](docs/screenshots/chat.png)
+Efia gives open models the kind of app that cloud assistants have. The model runs on your graphics card through [Ollama](https://ollama.com), searches the web when it needs to, works with your files, and draws, films and speaks. Your conversations stay on your computer and no account is needed.
 
-Models are run by [Ollama](https://ollama.com). Conversations stay on your computer, and no account or subscription is needed. API models can be connected too.
+It is for people who want a private assistant, want to use the hardware they already paid for, or prefer uncensored models. It finds the ones that fit your computer by itself. If a local model is not enough, online ones can be connected with your own key.
 
-## Ask your agent to install it
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>Searches the web</b><br><sub>Finds, opens and reads pages by itself, and shows where the answer came from.</sub></td>
+    <td width="33%" valign="top"><b>Sees</b><br><sub>Pictures and video as input, with a model that can see.</sub></td>
+    <td width="33%" valign="top"><b>Draws, films, speaks</b><br><sub>Pictures, video with sound, speech and dialogues, all computed on your machine.</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><b>Skills and MCP</b><br><sub>The same formats as in Claude. Create your own in the app.</sub></td>
+    <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search engines and websites. If Tor is down, nothing gets out.</sub></td>
+    <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
+  </tr>
+</table>
 
-Using Claude Code, Codex, Cursor or another agent that can run commands on your computer? Paste this and let it do the work:
-
-```text
-Install Efia, a desktop chat for local AI models, on this computer.
-
-1. Check the system: Windows 10/11 or macOS. Efia needs Git and Python 3.11 or newer, and on Windows also the Microsoft WebView2 runtime (Windows 11 already has it). If something is missing, tell me and ask before installing it (winget on Windows, Homebrew on macOS). Do this first: the install scripts ask questions in the terminal when something is missing.
-2. Clone https://github.com/sonaneir/Efia.git into my home folder. If the folder is already there, run "git pull" in it instead and never delete its data/ folder.
-3. In that folder run the installer, without administrator rights:
-   Windows: powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
-   macOS: ./install_mac.sh
-4. If a step fails, read the error and the README.md in that folder, fix the cause and try again. Do not change anything else on my computer.
-5. Open Efia. Windows: run.bat in that folder. macOS: open ~/Applications/Efia.app
-6. Tell me briefly where it is installed and how to open it. Then remind me of the two steps inside the app: the button on the first screen installs Ollama if it is missing, and Settings -> Models has the models that fit my hardware.
-```
-
-Prefer to do it yourself? The steps are below.
+<sub>The name comes from the Greek <i>ευφυΐα</i>, “intelligence”.</sub>
 
 ## Installation
 
-| | Windows | macOS |
-|---|---|---|
-| System | Windows 10 or 11 | Mac with Apple Silicon or Intel |
-| Status | main platform | experimental, [not yet tested on a real Mac](CLAUDE.md#состояние-macos) |
-| Python | 3.11 or newer | 3.11 or newer |
-| Graphics | NVIDIA with 8 GB or more recommended | uses the Mac's shared memory |
+### Ask your agent to install it
 
-Models also work without a suitable graphics card, only slower. One model takes roughly 5 to 40 GB of disk space.
+Using Claude Code, Codex, Cursor or another agent that can run commands? Paste this and let it do the work:
 
-### Windows
+```text
+Install Efia on this computer by following https://raw.githubusercontent.com/sonaneir/Efia/main/docs/agent.md
+```
 
-1. Download Efia (you need [Git](https://git-scm.com/downloads)) and run the installer:
+### Or paste one line
 
-   ```powershell
-   git clone https://github.com/sonaneir/Efia.git
-   cd Efia
-   powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
-   ```
+**Windows 10 and 11**, in PowerShell:
 
-   If Python or WebView2 is missing, the installer offers to install it.
+```powershell
+irm https://raw.githubusercontent.com/sonaneir/Efia/main/install.ps1 | iex
+```
 
-2. Open **Efia** from the Start menu or the desktop.
+**macOS and Linux**, in a terminal:
 
-To keep it on the taskbar, right-click the icon of the running app → **Pin to taskbar**. To start without shortcuts, use `run.bat`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash
+```
 
-### macOS
+Efia is put into the `Efia` folder in your home folder and appears in the Start menu, Launchpad or the applications menu. If Python or something else is missing, the installer asks before adding it.
 
-1. Download Efia and run the installer:
+<details>
+<summary>By hand, with Git</summary>
 
-   ```bash
-   git clone https://github.com/sonaneir/Efia.git
-   cd Efia
-   ./install_mac.sh
-   ```
+```bash
+git clone https://github.com/sonaneir/Efia.git
+cd Efia
+```
 
-   If Python is missing, the script offers to install it with Homebrew or opens python.org.
+| System | Then run |
+|:--|:--|
+| Windows | `powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1` |
+| macOS | `./install_mac.sh` |
+| Linux | `./install_linux.sh` |
 
-2. Open **Efia** from Launchpad or Spotlight.
+</details>
+
+### What you need
+
+| | Windows | macOS | Linux |
+|:--|:--|:--|:--|
+| **System** | 10 or 11 | Apple Silicon or Intel | Ubuntu 24.04, Debian 12, Fedora 37 or newer, Arch, openSUSE |
+| **Status** | main platform | newer, in testing | new, in testing |
+| **Python** | 3.11 or newer | 3.11 or newer | 3.11 or newer |
+| **Graphics** | NVIDIA with 8 GB or more is best | shared memory of the Mac, from 8 GB | NVIDIA or AMD with 8 GB or more is best |
+
+A chat model takes 3 to 40 GB of disk. Models also work without a suitable graphics card, only slower. On all three systems the installer, the server and the window are checked automatically with every change.
+
+### First start
+
+1. If Ollama is missing, press the button on the first screen: it downloads (about 2 GB), installs and starts it. On Linux Efia shows the command instead.
+2. Open **Settings → Models** and download a model. Those that fit entirely into your graphics card are marked, they are the fastest. Any other Ollama model works too, for example `qwen3:8b`.
 
 ### Updating
 
-The version is shown at the bottom left. When there is a newer one, **Update to …** appears in its place: one click downloads it and restarts Efia. Chats, settings and models stay. Click the version number to check right away. If something goes wrong, the previous version comes back.
-
-### Ollama and the first model
-
-If Ollama is missing or not running, Efia says so on its first screen. One button downloads (about 2 GB), installs and starts it.
-
-Then open **Settings → Models** and download a model from the list. It marks the models that fit entirely into your graphics card: those are the fastest. Any other Ollama model works too, for example `qwen3:8b`.
-
-### Updating
-
-Close Efia, run `git pull` in its folder and run the install script again. Chats and settings are kept.
+The version is at the bottom left. When there is a newer one, **Update to …** appears in its place: one click downloads it and restarts Efia. Chats, settings and models stay, and if something goes wrong, the previous version comes back.
 
 ## Features
 
@@ -106,17 +111,28 @@ Close Efia, run `git pull` in its folder and run the install script again. Chats
 - The ring next to the input shows how much of the context is used and when it is time for a new chat.
 - Chats are named by meaning, not by their first words. A name you give is never changed.
 - Chats can be searched, pinned, renamed and saved as Markdown. A sent message can be edited.
-- RAM and video memory use is shown at the top (video memory for NVIDIA only).
+- Memory, processor and graphics load are shown at the top (video memory for NVIDIA, and AMD on Linux).
 
-![The model searches the web while the next message waits in the queue](docs/screenshots/live.png)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/live.png" alt="Searching while the next message waits in the queue"></td>
+    <td width="50%"><img src="docs/screenshots/light.png" alt="The light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Searching while the next message waits in the queue</sub></td>
+    <td align="center"><sub>The light theme</sub></td>
+  </tr>
+</table>
 
-### Show it a picture or a video
+The theme is light, dark or the same as in the system. The sidebar hides with `Ctrl+B`. The interface speaks English, Русский, Українська, Español, Deutsch, Français, Português and 中文.
 
-Drop files into the window, paste them, or press **+**. A video is turned into up to 16 frames with their times, so the model sees what happens but does not hear the sound. This needs a model marked “sees images”; if the chosen one cannot, Efia says so before you send and offers another.
+### Pictures and video as input
+
+Drop files into the window, paste them, or press **+**. A video is turned into up to 16 frames with their times, so the model sees what happens but does not hear the sound. This needs a model marked “sees images”. If the chosen one cannot, Efia says so before you send and offers another.
 
 ### Pictures, video and sound
 
-Ask “draw…”, “make a video…”, “read this aloud”, “voice a dialogue between…” or “make the sound of rain” and the result appears in the chat. Everything is computed on your machine. Results can be saved or redone, and a picture can be animated.
+Ask “draw…”, “make a video…”, “read this aloud”, “voice a dialogue between…” or “make the sound of rain” and the result appears in the chat. It can be saved or redone, and a picture can be animated.
 
 | | Model | One-time download | On an RTX 5070 Ti 16 GB |
 |---|---|---|---|
@@ -125,19 +141,29 @@ Ask “draw…”, “make a video…”, “read this aloud”, “voice a dial
 | Video with speech, effects and music up to 10 seconds; standalone sounds up to 15 | LTX-2.5 | about 32 GB | 45–100 seconds, sounds 30 |
 | Speech and dialogues in 30 languages | VoxCPM2 | about 3.6 GB | 5–10 seconds per line |
 
-Models are downloaded at the press of a button when first needed, or in **Settings → Models**. The chat model leaves memory while drawing, so the next answer starts with a pause. Lighter versions are used on cards with less than 10 GB. On a Mac this needs Apple Silicon and has not been tested yet.
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/video.png" alt="A video with speech and sound"></td>
+    <td width="33%"><img src="docs/screenshots/images.png" alt="A picture"></td>
+    <td width="33%"><img src="docs/screenshots/dialogue.png" alt="A dialogue in two voices"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A video with speech and sound</sub></td>
+    <td align="center"><sub>A picture</sub></td>
+    <td align="center"><sub>A dialogue in two voices</sub></td>
+  </tr>
+</table>
 
-For a dialogue the chat model describes a voice for each character, and the character keeps it for the whole recording. The LTX-2.5 weights come under the [LTX community license](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x), which restricts commercial use by large companies.
+<details>
+<summary>More about these models</summary>
 
-![A video with speech and sound](docs/screenshots/video.png)
+- They are downloaded at the press of a button when first needed, or in **Settings → Models**. Lighter versions are used on cards with less than 10 GB.
+- The chat model leaves memory while drawing, so the next answer starts with a pause.
+- In a dialogue every character gets a voice made from a description and keeps it for the whole recording.
+- On a Mac this needs Apple Silicon, on Linux an x86-64 processor and a system as new as Ubuntu 24.04. Neither has been tested on real hardware yet.
+- The LTX-2.5 weights come under the [LTX community license](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x), which restricts commercial use by large companies.
 
-| A picture | A dialogue in two voices |
-|---|---|
-| ![A picture in the chat](docs/screenshots/images.png) | ![A voiced dialogue with its text](docs/screenshots/dialogue.png) |
-
-### Tools
-
-The model decides when to search the web, open a page, or read or write a file in the workspace folder. Each tool can be switched off with a button under the input. Running terminal commands is off by default.
+</details>
 
 ### Models
 
@@ -147,22 +173,31 @@ The model decides when to search the web, open a page, or read or write a file i
 - Memory is freed when you switch to a chat with another model or close the app.
 - Besides Ollama you can connect several other providers at once in **Settings → Connection**. Local programs (LM Studio, llama.cpp, vLLM, Jan, KoboldCpp) are found automatically while they run. Online services (OpenRouter, OpenAI, Google Gemini, Mistral, DeepSeek, Groq, xAI) need your key and receive the conversation.
 
-| Choosing a model | Recommended models |
-|---|---|
-| ![Choosing a model](docs/screenshots/models.png) | ![Recommended models](docs/screenshots/catalog.png) |
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/catalog.png" alt="Recommended models"></td>
+    <td width="50%"><img src="docs/screenshots/models.png" alt="Choosing a model"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Recommended models</sub></td>
+    <td align="center"><sub>Choosing a model</sub></td>
+  </tr>
+</table>
 
-| Providers | Models for pictures, video and sound |
-|---|---|
-| ![Provider settings](docs/screenshots/providers.png) | ![Packs for pictures, video and sound](docs/screenshots/packs.png) |
+### Tools
 
-### Skills and MCP
+The model decides when to search the web, open a page, or read or write a file in the workspace folder. Each tool can be switched off with a button under the input. Running terminal commands is off by default.
+
+### Skills
 
 A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Skills can be created in the app or imported from a `.zip`.
 
-MCP servers give the model new tools. In **Settings → MCP** there are two ways:
+### MCP servers
+
+They give the model new tools. **Settings → MCP** has two ways:
 
 - **Connect** an existing one: paste its command or address. Servers made for Claude work too, and the settings file has the same format as in Claude Desktop.
-- **Create your own**: Efia writes a working Python example and opens it in an editor. Every function marked `@mcp.tool()` becomes a tool, and saving restarts the server. Nothing has to be installed.
+- **Create your own**: Efia writes a working Python example and opens it in an editor. Every function marked `@mcp.tool()` becomes a tool, and saving restarts the server.
 
 ```python
 @mcp.tool()
@@ -173,13 +208,16 @@ def door_code(room: str) -> str:
 
 A server is an ordinary program with access to your computer, so connect only the ones you trust. One more example: [`examples/demo_mcp_server.py`](examples/demo_mcp_server.py).
 
-![Skills via /](docs/screenshots/skills.png)
-
-### Appearance and languages
-
-The theme is light, dark or the same as in the system: the button at the bottom left switches it. The sidebar can be hidden with the button at the top or `Ctrl+B`. The language is chosen on the first start (English by default) and can be changed with the button at the bottom left: English, Русский, Українська, Español, Deutsch, Français, Português, 中文.
-
-![Light theme](docs/screenshots/light.png)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/skills.png" alt="Skills via /"></td>
+    <td width="50%"><img src="docs/screenshots/providers.png" alt="Connecting other providers"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Skills via /</sub></td>
+    <td align="center"><sub>Connecting other providers</sub></td>
+  </tr>
+</table>
 
 ## Privacy
 
@@ -201,14 +239,19 @@ This is what goes to the internet:
 ## Troubleshooting
 
 - **No models in the list.** Start Ollama with the button on the first screen and download a model in **Settings → Models**.
-- **A new model does not start.** Update Ollama: an old version does not know new formats.
+- **A new model does not start.** It may need a newer Ollama: Efia checks this and offers an update button, or says that no version supports the model yet.
 - **Answers are very slow.** The model does not fit into video memory. Pick one marked as fitting your graphics card.
 - **Search finds nothing through Tor.** Some search engines limit Tor addresses. Try again or set your own SearXNG in the settings.
-- **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `.venv/bin/python main.py --browser` on a Mac. Errors are written to `data/localmind.log`.
+- **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `./run.sh --browser` on macOS and Linux. Errors are written to `data/localmind.log`.
 
-## Development
+Something else? [Open an issue](https://github.com/sonaneir/Efia/issues/new/choose).
 
-Python (FastAPI, pywebview) and plain HTML/CSS/JS with no build step. Run `.venv\Scripts\python tests\check.py` (on a Mac `.venv/bin/python tests/check.py`) after a change. Decisions, rules and test commands are in [CLAUDE.md](CLAUDE.md) (in Russian), which Claude Code also reads by itself.
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start a test copy and what is checked. Efia is written in Python (FastAPI, pywebview) and plain HTML, CSS and JS with no build step.
+
+<details>
+<summary>Map of the files</summary>
 
 ```
 main.py                 window and server start
@@ -221,6 +264,9 @@ app/catalog.py          recommended models from Hugging Face
 app/media.py            engines and models for pictures, video and sound
 app/speech.py           speech and dialogues
 app/winexe.py           Efia.exe for Windows
+app/macicon.py          icon of Efia.app
+app/linuxdesk.py        menu entry and window on Linux
+app/engine.py           which models the installed Ollama can run
 app/media_tools.py      the “draw” and “make a video” tools
 app/titles.py           chat names
 app/setup.py            installing and starting Ollama
@@ -232,5 +278,14 @@ app/mcp_manager.py      MCP servers
 static/                 interface and translations
 tests/check.py          checks of the server part, no models needed
 tests/check_update.py   checks of the update button
+tests/check_window.py   opens the real window
+docs/                   website with the guide
+specs/                  what every feature must do, and the proof
 data/                   your chats and settings, never in git
 ```
+
+</details>
+
+## License
+
+[MIT](LICENSE). Models, Ollama and Tor are downloaded separately and have their own licenses. Efia is an independent project and is not affiliated with Anthropic or Ollama.

@@ -1,4 +1,4 @@
-"""Live RAM / VRAM numbers for the header bar."""
+"""Live memory and processor numbers for the header bar."""
 import asyncio
 import shutil
 import subprocess
@@ -7,7 +7,7 @@ import time
 
 import httpx
 
-from .osinfo import ram
+from . import osinfo
 
 _cache = {"t": 0, "v": None}
 
@@ -39,14 +39,22 @@ async def snapshot(base_url):
     now = time.time()
     if _cache["v"] and now - _cache["t"] < 1.0:
         return _cache["v"]
-    gpu, models = await asyncio.gather(asyncio.to_thread(_safe_gpu), _ollama_ps(base_url))
-    v = {"ram": ram(), "gpu": gpu, "models": models}
+    gpu, apple, models = await asyncio.gather(asyncio.to_thread(_safe_gpu), asyncio.to_thread(_apple), _ollama_ps(base_url))
+    v = {"ram": osinfo.ram(), "cpu": osinfo.cpu(), "gpu": gpu, "apple": apple, "models": models}
     _cache.update(t=now, v=v)
     return v
 
 
+def _apple():
+    """Macs share one memory between everything: how much of it models may use, and how busy the graphics part is."""
+    if not osinfo.APPLE_SILICON:
+        return None
+    g = osinfo.apple_gpu()
+    return {"load": osinfo.apple_gpu_load(), "pressure": osinfo.memory_pressure(), "for_models": int(g["vram_gb"] * 2**30) if g else 0}
+
+
 def _safe_gpu():
     try:
-        return _nvidia()
+        return _nvidia() or (osinfo.amd_linux() if sys.platform.startswith("linux") else None)
     except Exception:
         return None

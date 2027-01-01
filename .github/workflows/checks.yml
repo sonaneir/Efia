@@ -1,0 +1,100 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.11", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+      PY: ${{ startsWith(matrix.os, 'windows') && '.venv/Scripts/python.exe' || '.venv/bin/python' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # the installers use an existing .venv, so this decides the Python version
+      - run: python -m venv .venv
+      - name: Install like a user (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NonInteractive -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
+      - name: Install like a user (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./install_mac.sh < /dev/null
+          test -x "$HOME/Applications/Efia.app/Contents/MacOS/launcher"
+      - name: Install like a user (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb desktop-file-utils
+          echo "packages before: $(EFIA_YES=1 ./install_linux.sh < /dev/null 2>&1 | tee install.txt | grep -i 'missing' | tr '\n' ' ')"
+          cat install.txt
+          echo "::notice::$(grep -i 'missing\|error\|Done' install.txt | head -c 1500 | tr '\n' '|')"
+          desktop-file-validate "$HOME/.local/share/applications/efia.desktop"
+          test -z "$("$PY" app/linuxdesk.py check)"
+      - name: Every file compiles, the window package loads
+        run: |
+          "$PY" -m compileall -q main.py app tests examples
+          "$PY" -c "import webview, socks"
+      - name: Specs
+        run: |
+          "$PY" tests/check_specs.py
+      - name: Server checks
+        run: |
+          "$PY" tests/check.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep '^FAIL\|Error' out.txt | tail -c 2000 | tr '\n' '|')"; exit 1; }
+          cat out.txt
+      - name: The window opens
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; sysctl kernel.apparmor_restrict_unprivileged_userns || true; fi
+          # the reason of a failure goes to the run page: logs are closed to people without a GitHub account
+          ${run:-} "$PY" tests/check_window.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2500 out.txt | tr '\n' '|')"; exit 1; }
+          cat out.txt
+      - name: One-line installer
+        if: matrix.python == '3.13'
+        env:
+          EFIA_REPO: ${{ github.workspace }}
+          EFIA_DIR: ${{ github.workspace }}/../one-line
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NonInteractive -ExecutionPolicy Bypass -Command "Get-Content -Raw install.ps1 | iex"
+          else
+            bash < install.sh
+          fi
+          "$(ls "$EFIA_DIR"/.venv/Scripts/python.exe "$EFIA_DIR"/.venv/bin/python 2>/dev/null | head -1)" -c "import webview, fastapi"
+      - name: Update button checks
+        run: |
+          "$PY" tests/check_update.py
+
+  # one name to require before merging, whatever the matrix looks like
+  checks:
+    name: All checks
+    if: always()
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success

@@ -38,6 +38,8 @@ class FakeOllama(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(o).encode() + b"\n")
 
     def do_GET(self):
+        if self.path == "/api/version":
+            return self._send({"version": "9.1.0"})
         models = [{"name": n, "digest": n * 3, "size": s, "details": {"parameter_size": "8B"}} for n, s in (("blind:8b", 5e9), ("eyes:8b", 6e9))]
         self._send({"models": models if self.path == "/api/tags" else []})
 
@@ -52,6 +54,7 @@ class FakeOllama(BaseHTTPRequestHandler):
         seen.append(body)
         if body["messages"][-1]["content"] == "wait":
             time.sleep(3)
+            return self._send({"message": {"content": "late"}}, {"done": True})  # stopped long ago: must not take an answer meant for a later check
         a = script.pop(0) if script else "ok"
         if isinstance(a, dict) and "error" in a:
             return self._send({"error": a["error"]})
@@ -257,6 +260,67 @@ def run(c, url, p, data):
     fast = time.time() - t < 4
     time.sleep(5)
     check("stop also stops the command", fast and not mark.exists(), (fast, mark.exists()))
+    # memory and processor in the header
+    c.get("/api/system")
+    time.sleep(1.5)
+    d = c.get("/api/system").json()
+    print("      " + json.dumps({k: d[k] for k in ("ram", "cpu", "gpu", "apple")}))
+    check("memory: used is less than total", 0 < d["ram"]["used"] < d["ram"]["total"], d["ram"])
+    check("processor load is a percentage", isinstance(d["cpu"], int) and 0 <= d["cpu"] <= 100, d["cpu"])
+    sys.path.insert(0, str(ROOT))
+    from app import catalog, osinfo
+    if osinfo.APPLE_SILICON:
+        check("Mac: memory for models and pressure are known", 0 < d["apple"]["for_models"] < d["ram"]["total"] and d["apple"]["pressure"] in (1, 2, 4), d["apple"])
+    check("Mac: graphics load is read", osinfo.parse_ioreg('"PerformanceStatistics" = {"Device Utilization %"=37,"In use system memory"=1}') == 37)
+    vm = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages wired down: 100000.\nAnonymous pages: 200000.\nPages purgeable: 10000.\nPages occupied by compressor: 50000."
+    check("Mac: used memory is read", osinfo.parse_vm_stat(vm, 8 * 2**30)["used"] == 340000 * 16384)
+    small, big = {"vram_gb": 5.3, "ram_gb": 8.0, "unified": True}, {"vram_gb": 15.9, "ram_gb": 63.1, "unified": False}
+    files = [("m-Q4_K_M.gguf", int(2.5e9)), ("m-Q5_K_M.gguf", int(2.9e9))]
+    check("8 GB Mac: small models are offered, huge ones are not", catalog._too_big("x/Big-27B-GGUF", small) and not catalog._too_big("x/Small-4B-GGUF", small)
+          and not catalog._too_big("x/Big-27B-GGUF", big) and catalog.pick_quant(files, small, 4)[2] == "gpu")
+    card = data / "drm" / "card1" / "device"
+    card.mkdir(parents=True)
+    for k, v in (("mem_info_vram_total", 16 * 2**30), ("mem_info_vram_used", 2**30), ("gpu_busy_percent", 12)):
+        (card / k).write_text(f"{v}\n")
+    check("Linux: AMD card is read", osinfo.amd_linux(data / "drm") == {"name": "AMD Radeon", "total": 16 * 2**30, "used": 2**30, "util": 12})
+    # a model in a format the installed Ollama does not know
+    import asyncio
+    from app import engine, providers
+    listing = "".join(f'    {{ LLM_ARCH_X{i}, "x{i}" }},\n' for i in range(60))
+    web = {"/latest": ("https://github.com/ollama/ollama/releases/tag/v9.2.0", ""), "v9.1.0/": ("", "b100\n"), "v9.2.0/": ("", "b200"),
+           "/b100/": ("", listing), "/b200/": ("", listing + '    { LLM_ARCH_NEWER, "newer" },\n')}
+
+    async def page(u, s):
+        return next(v for k, v in web.items() if k in u)
+
+    async def version(s=None):
+        return "9.1.0"
+    engine._get, engine.installed, engine.FILE = page, version, data / "formats.json"
+    r = [asyncio.run(engine.check(a, {})) for a in ("x1", "newer", "future")]
+    check("model format: runs / needs an update / not supported yet", [(x["here"], x["there"], x["newer"]) for x in r] ==
+          [(True, True, True), (False, True, True), (False, False, True)], r)
+    why = providers.friendly_error(RuntimeError("Ollama 500: error loading model: unknown model architecture: 'dory2'"))
+    check("unknown format: the message names it", "dory2" in why and "{" not in why, why)
+    d = c.get("/api/ollama/engine").json()
+    check("Ollama version is reported", d["installed"] == "9.1.0" and d["ollama"] == "running", d)
+    from app import setup
+    new, dest, aside = data / "new.app", data / "Ollama.app", data / "Old.app"
+    for p, t in ((new, "new"), (dest, "old")):
+        p.mkdir()
+        (p / "v").write_text(t)
+    setup._swap(new, dest, aside)
+    check("Ollama is replaced", (dest / "v").read_text() == "new" and (aside / "v").read_text() == "old")
+    setup.shutil.rmtree(aside)
+    try:
+        setup._swap(data / "missing.app", dest, aside)
+    except Exception:
+        pass
+    check("a failed replacement brings the old one back", (dest / "v").read_text() == "new" and not aside.exists())
+    if sys.platform == "darwin":
+        from app import macicon
+        app = data / "Test.app"
+        (app / "Contents" / "Resources").mkdir(parents=True)
+        check("Mac icon is made once", macicon.refresh(app) and not macicon.refresh(app) and (app / "Contents/Resources/efia.icns").stat().st_size > 50000)
     check("no leftover temporary files", not list(data.rglob("*.tmp")))
 
 
