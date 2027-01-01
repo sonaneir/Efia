@@ -14,6 +14,11 @@
   </p>
 </div>
 
+<div align="center">
+  <a href="docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
+  <p><sub><a href="docs/trailer.mp4">Watch the trailer with sound</a> (52 seconds)</sub></p>
+</div>
+
 ![An answer with web search](docs/screenshots/chat.png)
 
 Models are run by [Ollama](https://ollama.com). Conversations stay on your computer, and no account or subscription is needed. API models can be connected too.
