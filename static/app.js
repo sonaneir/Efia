@@ -328,10 +328,13 @@ async function send(content, regenerate = false, opts = {}) {
   if (streaming) return;
   const model = $("#modelSelect").value;
   if (!model) { toast("Выберите модель или проверьте адрес сервера в настройках", "err"); return; }
-  if (!currentId) { currentId = (await api("/api/chats", { method: "POST" })).id; }
+  setStreaming(true);  // before the first await: a second message sent right away must go to the queue, not to one more chat
+  if (!currentId) {
+    try { currentId = (await api("/api/chats", { method: "POST" })).id; }
+    catch (e) { setStreaming(false); toast(String(e.message || e), "err"); return; }
+  }
   const images = opts.images || [];
   if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
-  setStreaming(true);
 
   let seconds = null, tps = null, by = model;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
@@ -653,8 +656,7 @@ const QUICK_TOOLS = [
   ["write_file", "Запись файлов", '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'],
   ["generate_image", "Картинки", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/>'],
   ["generate_video", "Видео", '<rect x="3" y="6" width="12.5" height="12" rx="2"/><path d="M15.5 10.5l5-3v9l-5-3"/>'],
-  ["generate_speech", "Озвучка", '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'],
-  ["generate_sound", "Звуки", '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>'],
+  ["generate_speech", "Звук", '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>', ["generate_speech", "generate_sound"]],
   ["run_command", "Команды", '<path d="M4 17l6-6-6-6M12 19h8"/>'],
 ];
 function renderToolBadges() {

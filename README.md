@@ -96,7 +96,11 @@ Models are downloaded at the press of a button when first needed, or in **Settin
 
 For a dialogue the chat model describes a voice for each character, and the character keeps it for the whole recording. The LTX-2.5 weights come under the [LTX community license](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x), which restricts commercial use by large companies.
 
-![A picture in the chat](docs/screenshots/images.png)
+![A video with speech and sound](docs/screenshots/video.png)
+
+| A picture | A dialogue in two voices |
+|---|---|
+| ![A picture in the chat](docs/screenshots/images.png) | ![A voiced dialogue with its text](docs/screenshots/dialogue.png) |
 
 ### Tools
 
@@ -113,6 +117,10 @@ The model decides when to search the web, open a page, or read or write a file i
 | Choosing a model | Recommended models |
 |---|---|
 | ![Choosing a model](docs/screenshots/models.png) | ![Recommended models](docs/screenshots/catalog.png) |
+
+| Providers | Models for pictures, video and sound |
+|---|---|
+| ![Provider settings](docs/screenshots/providers.png) | ![Packs for pictures, video and sound](docs/screenshots/packs.png) |
 
 ### Skills and MCP
 
