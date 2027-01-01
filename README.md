@@ -9,9 +9,9 @@ Chat, web search, files, pictures, video and speech, with local models and no su
 
 <a href="https://github.com/sonaneir/Efia/actions/workflows/checks.yml"><img src="https://github.com/sonaneir/Efia/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-55657f" alt="MIT license"></a>
-<a href="#installation"><img src="https://img.shields.io/badge/Windows%20%7C%20macOS-55657f" alt="Windows and macOS"></a>
+<a href="#installation"><img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-55657f" alt="Windows, macOS and Linux"></a>
 
-[Install](#installation) · [Features](#features) · [Privacy](#privacy) · [Help](#troubleshooting) · [Contribute](CONTRIBUTING.md)
+[Install](#installation) · [Guide](https://sonaneir.github.io/Efia/guide.html) · [Features](#features) · [Privacy](#privacy) · [Help](#troubleshooting) · [Contribute](CONTRIBUTING.md)
 
 <a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
 
@@ -42,60 +42,60 @@ It is for people who want a private assistant, want to use the hardware they alr
 
 ## Installation
 
-| | Windows | macOS |
-|:--|:--|:--|
-| **System** | Windows 10 or 11 | Apple Silicon or Intel |
-| **Status** | main platform | experimental: the installer and the server are checked automatically, the window has not been tried on a real Mac yet |
-| **Python** | 3.11 or newer | 3.11 or newer |
-| **Graphics** | NVIDIA with 8 GB or more recommended | uses the shared memory of the Mac |
-| **Disk** | about 5 to 40 GB for one model | about 5 to 40 GB for one model |
-
-Models also work without a suitable graphics card, only slower.
-
 ### Ask your agent to install it
 
 Using Claude Code, Codex, Cursor or another agent that can run commands? Paste this and let it do the work:
 
 ```text
-Install Efia, a desktop chat for local AI models, on this computer.
-
-1. Check the system: Windows 10/11 or macOS. Efia needs Git and Python 3.11 or newer, and on Windows also the Microsoft WebView2 runtime (Windows 11 already has it). If something is missing, tell me and ask before installing it (winget on Windows, Homebrew on macOS). Do this first: the install scripts ask questions in the terminal when something is missing.
-2. Clone https://github.com/sonaneir/Efia.git into my home folder. If the folder is already there, run "git pull" in it instead and never delete its data/ folder.
-3. In that folder run the installer, without administrator rights:
-   Windows: powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
-   macOS: ./install_mac.sh
-4. If a step fails, read the error and the README.md in that folder, fix the cause and try again. Do not change anything else on my computer.
-5. Open Efia. Windows: run.bat in that folder. macOS: open ~/Applications/Efia.app
-6. Tell me briefly where it is installed and how to open it. Then remind me of the two steps inside the app: the button on the first screen installs Ollama if it is missing, and Settings -> Models has the models that fit my hardware.
+Install Efia on this computer by following https://raw.githubusercontent.com/sonaneir/Efia/main/docs/agent.md
 ```
 
-### Or install it yourself
+### Or paste one line
 
-You need [Git](https://git-scm.com/downloads). If Python or WebView2 is missing, the installer offers to install it.
-
-**Windows**
+**Windows 10 and 11**, in PowerShell:
 
 ```powershell
-git clone https://github.com/sonaneir/Efia.git
-cd Efia
-powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
+irm https://raw.githubusercontent.com/sonaneir/Efia/main/install.ps1 | iex
 ```
 
-Open **Efia** from the Start menu or the desktop. To keep it on the taskbar, right-click the icon of the running app → **Pin to taskbar**.
+**macOS and Linux**, in a terminal:
 
-**macOS**
+```bash
+curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash
+```
+
+Efia is put into the `Efia` folder in your home folder and appears in the Start menu, Launchpad or the applications menu. If Python or something else is missing, the installer asks before adding it.
+
+<details>
+<summary>By hand, with Git</summary>
 
 ```bash
 git clone https://github.com/sonaneir/Efia.git
 cd Efia
-./install_mac.sh
 ```
 
-Open **Efia** from Launchpad or Spotlight.
+| System | Then run |
+|:--|:--|
+| Windows | `powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1` |
+| macOS | `./install_mac.sh` |
+| Linux | `./install_linux.sh` |
+
+</details>
+
+### What you need
+
+| | Windows | macOS | Linux |
+|:--|:--|:--|:--|
+| **System** | 10 or 11 | Apple Silicon or Intel | Ubuntu 24.04, Debian 12, Fedora 37 or newer, Arch, openSUSE |
+| **Status** | main platform | newer, in testing | new, in testing |
+| **Python** | 3.11 or newer | 3.11 or newer | 3.11 or newer |
+| **Graphics** | NVIDIA with 8 GB or more is best | shared memory of the Mac, from 8 GB | NVIDIA or AMD with 8 GB or more is best |
+
+A chat model takes 3 to 40 GB of disk. Models also work without a suitable graphics card, only slower. On all three systems the installer, the server and the window are checked automatically with every change.
 
 ### First start
 
-1. If Ollama is missing, press the button on the first screen: it downloads (about 2 GB), installs and starts it.
+1. If Ollama is missing, press the button on the first screen: it downloads (about 2 GB), installs and starts it. On Linux Efia shows the command instead.
 2. Open **Settings → Models** and download a model. Those that fit entirely into your graphics card are marked, they are the fastest. Any other Ollama model works too, for example `qwen3:8b`.
 
 ### Updating
@@ -111,7 +111,7 @@ The version is at the bottom left. When there is a newer one, **Update to …** 
 - The ring next to the input shows how much of the context is used and when it is time for a new chat.
 - Chats are named by meaning, not by their first words. A name you give is never changed.
 - Chats can be searched, pinned, renamed and saved as Markdown. A sent message can be edited.
-- RAM and video memory use is shown at the top (video memory for NVIDIA only).
+- Memory, processor and graphics load are shown at the top (video memory for NVIDIA, and AMD on Linux).
 
 <table>
   <tr>
@@ -160,7 +160,7 @@ Ask “draw…”, “make a video…”, “read this aloud”, “voice a dial
 - They are downloaded at the press of a button when first needed, or in **Settings → Models**. Lighter versions are used on cards with less than 10 GB.
 - The chat model leaves memory while drawing, so the next answer starts with a pause.
 - In a dialogue every character gets a voice made from a description and keeps it for the whole recording.
-- On a Mac this needs Apple Silicon and has not been tested yet.
+- On a Mac this needs Apple Silicon, on Linux an x86-64 processor and a system as new as Ubuntu 24.04. Neither has been tested on real hardware yet.
 - The LTX-2.5 weights come under the [LTX community license](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x), which restricts commercial use by large companies.
 
 </details>
@@ -239,10 +239,10 @@ This is what goes to the internet:
 ## Troubleshooting
 
 - **No models in the list.** Start Ollama with the button on the first screen and download a model in **Settings → Models**.
-- **A new model does not start.** Update Ollama: an old version does not know new formats.
+- **A new model does not start.** It may need a newer Ollama: Efia checks this and offers an update button, or says that no version supports the model yet.
 - **Answers are very slow.** The model does not fit into video memory. Pick one marked as fitting your graphics card.
 - **Search finds nothing through Tor.** Some search engines limit Tor addresses. Try again or set your own SearXNG in the settings.
-- **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `.venv/bin/python main.py --browser` on a Mac. Errors are written to `data/localmind.log`.
+- **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `./run.sh --browser` on macOS and Linux. Errors are written to `data/localmind.log`.
 
 Something else? [Open an issue](https://github.com/sonaneir/Efia/issues/new/choose).
 
@@ -264,6 +264,9 @@ app/catalog.py          recommended models from Hugging Face
 app/media.py            engines and models for pictures, video and sound
 app/speech.py           speech and dialogues
 app/winexe.py           Efia.exe for Windows
+app/macicon.py          icon of Efia.app
+app/linuxdesk.py        menu entry and window on Linux
+app/engine.py           which models the installed Ollama can run
 app/media_tools.py      the “draw” and “make a video” tools
 app/titles.py           chat names
 app/setup.py            installing and starting Ollama
@@ -275,6 +278,8 @@ app/mcp_manager.py      MCP servers
 static/                 interface and translations
 tests/check.py          checks of the server part, no models needed
 tests/check_update.py   checks of the update button
+tests/check_window.py   opens the real window
+docs/                   website with the guide
 data/                   your chats and settings, never in git
 ```
 

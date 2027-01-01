@@ -61,23 +61,22 @@ jobs:
           "$PY" -c "import webview, socks"
       - name: Server checks
         run: |
-          "$PY" tests/check.py
+          "$PY" tests/check.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep -v '^ok' out.txt | tail -c 2000 | tr '\n' '|')"; exit 1; }
+          cat out.txt
       - name: The window opens
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            sysctl kernel.apparmor_restrict_unprivileged_userns || true
-            xvfb-run -a "$PY" tests/check_window.py
-          else
-            "$PY" tests/check_window.py
-          fi
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; sysctl kernel.apparmor_restrict_unprivileged_userns || true; fi
+          # the reason of a failure goes to the run page: logs are closed to people without a GitHub account
+          ${run:-} "$PY" tests/check_window.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2500 out.txt | tr '\n' '|')"; exit 1; }
+          cat out.txt
       - name: PROBE Tor and engines start on Linux
-        if: runner.os == 'Linux' && matrix.python == '3.13'
+        if: always() && runner.os == 'Linux' && matrix.python == '3.13'
         continue-on-error: true
         env:
           LOCALMIND_DATA: /tmp/probe
         run: |
           sudo apt-get install -y -q libvulkan1 libgomp1
-          "$PY" - <<'P'
+          "$PY" - >> probe.txt 2>&1 <<'P'
           import asyncio, subprocess, zipfile, tarfile, urllib.request, pathlib
           from app import tor, media
           async def go():
@@ -91,7 +90,7 @@ jobs:
           asyncio.run(go())
           print("KIND", media.engine_kind())
           P
-          "$PY" - <<'P'
+          "$PY" - >> probe.txt 2>&1 <<'P'
           import subprocess, urllib.request
           from app import media
           media.DIR.mkdir(parents=True, exist_ok=True)
@@ -104,6 +103,19 @@ jobs:
               r = subprocess.run([str(media._exe(e)), "--version"], capture_output=True, text=True)
               print("ENGINE", e, media._exe(e), r.returncode, (r.stdout + r.stderr)[-400:])
           P
+          echo "::notice::$(tail -c 2500 probe.txt | tr '\n' '|')"
+      - name: One-line installer
+        if: matrix.python == '3.13'
+        env:
+          EFIA_REPO: ${{ github.workspace }}
+          EFIA_DIR: ${{ github.workspace }}/../one-line
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NonInteractive -ExecutionPolicy Bypass -Command "Get-Content -Raw install.ps1 | iex"
+          else
+            bash < install.sh
+          fi
+          "$(ls "$EFIA_DIR"/.venv/Scripts/python.exe "$EFIA_DIR"/.venv/bin/python 2>/dev/null | head -1)" -c "import webview, fastapi"
       - name: Update button checks
         run: |
           "$PY" tests/check_update.py

@@ -22,7 +22,7 @@ body:
     id: system
     attributes:
       label: System
-      options: [Windows 11, Windows 10, macOS with Apple Silicon, macOS with Intel]
+      options: [Windows 11, Windows 10, macOS with Apple Silicon, macOS with Intel, Linux]
     validations:
       required: true
   - type: input

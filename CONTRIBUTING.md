@@ -4,7 +4,7 @@ Bug reports, ideas and code are welcome. For anything bigger than a small fix, p
 
 ## Set up
 
-Fork the repository, clone your fork and run the installer: `install_shortcuts.ps1` on Windows, `install_mac.sh` on macOS. Then start a separate copy that does not touch your own chats and settings, and open http://127.0.0.1:8799.
+Fork the repository, clone your fork and run the installer: `install_shortcuts.ps1` on Windows, `install_mac.sh` on macOS, `install_linux.sh` on Linux. Then start a separate copy that does not touch your own chats and settings, and open http://127.0.0.1:8799.
 
 Windows (PowerShell):
 
@@ -13,7 +13,7 @@ $env:LOCALMIND_DATA="$env:TEMP\efia-dev"; $env:LOCALMIND_PORT="8799"; $env:ORIN_
 .venv\Scripts\python main.py --server
 ```
 
-macOS:
+macOS and Linux:
 
 ```bash
 LOCALMIND_DATA=/tmp/efia-dev LOCALMIND_PORT=8799 ORIN_NO_MAINTENANCE=1 .venv/bin/python main.py --server
@@ -29,11 +29,11 @@ There is no build step: change a file and reload the page (restart for Python fi
 
    ```
    .venv\Scripts\python tests\check.py        # Windows
-   .venv/bin/python tests/check.py            # macOS
+   .venv/bin/python tests/check.py            # macOS, Linux
    ```
 
    After changing the updater, also run `tests/check_update.py`.
-4. Open a pull request. GitHub installs Efia from scratch on Windows and macOS and runs the same checks. It can be merged when they are green.
+4. Open a pull request. GitHub installs Efia from scratch on Windows, macOS and Linux and runs the same checks. It can be merged when they are green.
 
 ## Rules of the project
 
