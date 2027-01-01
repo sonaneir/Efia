@@ -74,6 +74,11 @@ jobs:
           # the reason of a failure goes to the run page: logs are closed to people without a GitHub account
           ${run:-} "$PY" tests/check_window.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2500 out.txt | tr '\n' '|')"; exit 1; }
           cat out.txt
+      - name: The Mac window
+        if: runner.os == 'macOS'
+        run: |
+          "$PY" tests/check_mac.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep '^FAIL' out.txt | head -c 2000 | tr '\n' '|')"; exit 1; }
+          cat out.txt
       - name: One-line installer
         if: matrix.python == '3.13'
         env:

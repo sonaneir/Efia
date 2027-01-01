@@ -49,6 +49,9 @@ body { display: flex; background: var(--app); color: var(--text); font-family: v
 button, input, select, textarea { font: inherit; color: inherit; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 ::selection { background: var(--ring); }
+/* the system draws a blue frame around a button that got the focus by itself: show a quiet one, and only after Tab */
+:focus, :focus-visible { outline: none; }
+body.kbd :is(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--text3); outline-offset: 1px; }
 
 /* ---------------------------------------------------------- controls */
 button { border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 6px 12px; font-weight: 500; box-shadow: var(--shadow-sm); transition: background .12s, border-color .12s, color .12s, opacity .12s; }
@@ -172,6 +175,12 @@ body.maxed main { margin: 0; border-width: 0 0 0 1px; border-radius: 0; box-shad
 /* window controls — right side, Windows 11 style */
 .winctl { display: none; align-self: stretch; }
 body.native .winctl { display: flex; }
+/* a Mac: its own three buttons lie over the top left corner */
+body.mac .brandbar { height: 52px; }
+body.mac main { margin-top: 6px; }
+body.mac header { height: 42px; }
+body.mac:not(.full) .brandbar { padding-left: 84px; }
+body.mac.no-side:not(.full) header { padding-left: 80px; }
 .winctl button { width: 46px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text2); }
 .winctl button:hover { background: var(--hover); color: var(--text); }
 .winctl button.close:hover { background: #c42b1c; color: #fff; }
@@ -464,7 +473,11 @@ dialog.mini .c-ok:hover { opacity: .9; background: var(--err); }
 #torStatus.tor-ready { color: var(--ok, #3fb950); }
 #torStatus.tor-error { color: var(--err); }
 #torStatus.tor-error .tor-bar { display: none; }
-.qtool.anon { cursor: default; color: var(--ok, #3fb950); }
+.qtool.anon { color: var(--text3); }
+.qtool.anon.ok { color: var(--ok); }
+.qtool.anon.bad { color: var(--err); }
+#torStatus code { display: block; margin: 4px 0 6px; font-size: 11px; color: var(--text2); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#torStatus code:empty { display: none; }
 
 /* Text selection: messages, dialogs' text and inputs are selectable; app chrome is not */
 body { user-select: none; -webkit-user-select: none; }

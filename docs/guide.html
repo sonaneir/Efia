@@ -76,7 +76,7 @@ cd Efia
 <section id="web"><h2>Web search</h2>
 <p>Just ask. The model decides when to search, opens the pages it needs and names its sources. To be explicit, write “find…” or “look up…”. To forbid it, switch off <b>Web search</b> under the input.</p>
 <figure><img loading="lazy" src="screenshots/live-light.png" alt="A search in progress"></figure>
-<p>Searches go to DuckDuckGo. Your own SearXNG address can be set in <b>Settings → Tools</b>.</p></section>
+<p>Searches go to <a href="https://exa.ai">Exa</a> or <a href="https://parallel.ai">Parallel</a>, services made for AI programs, without an account. They see the query, and your address unless Tor or a proxy is on. Your own SearXNG address can be set in <b>Settings → Tools</b>.</p></section>
 
 <section id="files"><h2>Files and commands</h2>
 <p>The model can read and write files in one folder, the workspace. Choose it in <b>Settings → Tools</b>. Other folders are closed until you allow them there. Try: “Create notes.md with a one-month Python study plan”.</p>
@@ -138,8 +138,9 @@ def door_code(room: str) -&gt; str:
 </ul></section>
 
 <section id="tor"><h2>Tor and proxy</h2>
-<p>Normally websites see your own address when the model searches. To hide it, turn on Tor in <b>Settings → Connection</b>. It is downloaded and started by Efia. If your provider blocks Tor, Efia tries bridges by itself.</p>
+<p>Normally websites see your own address when the model searches. To hide it, turn on Tor in <b>Settings → Tools</b>. It is downloaded and started by Efia. If your provider blocks Tor, Efia tries bridges by itself.</p>
 <ul>
+<li>The shield under the message box says whether Tor works right now. Click it to see the reason and try again.</li>
 <li>While Tor is not connected, search shows an error. It never falls back to your real address.</li>
 <li>Tor hides your address, not the text of the query. A name or address in it still gives you away.</li>
 <li>Ollama downloads models by itself, past Tor.</li>
@@ -176,7 +177,7 @@ def door_code(room: str) -&gt; str:
 <h3>No models in the list</h3><p>Ollama is not running. Press the button on the first screen, then download a model.</p>
 <h3>Answers are very slow</h3><p>The model does not fit into memory. Take a smaller one, and close games and heavy programs.</p>
 <h3>“The model ran out of memory”</h3><p>Another program holds it. Close it or choose a smaller model.</p>
-<h3>Search finds nothing through Tor</h3><p>Some search engines limit Tor. Try again, or set your own SearXNG.</p>
+<h3>Search finds nothing through Tor</h3><p>The search services have limits for free use. Try again a little later, or set your own SearXNG.</p>
 <h3>The window does not open</h3><p>Open Efia in the browser: <code>.\run.bat --browser</code> on Windows, <code>./run.sh --browser</code> on macOS and Linux. Errors are in <code>data/localmind.log</code>.</p>
 <h3>On Linux the icon or window is missing</h3><p>Run <code>./install/linux.sh</code> again: it lists missing system libraries.</p>
 <h3>Something else</h3><p><a href="https://github.com/sonaneir/Efia/issues/new/choose">Open an issue</a> and attach the end of the log. It may contain names of your files, so look through it first.</p></section>

@@ -45,6 +45,10 @@ class FakeOllama(BaseHTTPRequestHandler):
         models = [{"name": n, "digest": n * 3, "size": s, "details": {"parameter_size": "8B"}} for n, s in (("blind:8b", 5e9), ("eyes:8b", 6e9))]
         self._send({"models": models if self.path == "/api/tags" else []})
 
+    def do_DELETE(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        self._send({})
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         if self.path == "/api/show":
@@ -364,6 +368,66 @@ def run(c, url, p, data):
         from app.system import winloop
         winloop.install()
         check("broken connections do not stop the server", asyncio.run(survives_drops()))
+    from app.models import models_manager as mm
+    gb = 2**30
+    check("Mac: the context shrinks to what fits beside the model", mm.ctx_that_fits(32768, 2.5 * gb, 36 * 8 * 256 * 2, 5.33 * gb) == 15360,
+          mm.ctx_that_fits(32768, 2.5 * gb, 36 * 8 * 256 * 2, 5.33 * gb))
+    check("Mac: the context never gets too small", mm.ctx_that_fits(32768, 5 * gb, 147456, 5.33 * gb) == mm.MIN_CTX)
+    check("Mac: a big one keeps the context from the settings", mm.ctx_that_fits(32768, 5 * gb, 147456, 48 * gb) == 32768)
+    from app.chat import agent as ag
+    check("the beginning of a request is the same every minute", time.strftime("%H:%M") not in ag.system_prompt({**c.get("/api/settings").json()}))
+    from app.chat import builtin_tools, search
+    got = search.parse_exa("Title: One\nURL: https://a.example/1\nPublished: 2026-10-28T08:44:08.000Z\nAuthor: N/A\nHighlights:\n# Big\n\ntext\n\n---\n\n"
+                           "Title: Two\nURL: https://a.example/2\nPublished: N/A\nAuthor: N/A\nHighlights:\nmore")
+    check("search: results are read", got == [("One", "https://a.example/1", "2026-10-28. Big text"), ("Two", "https://a.example/2", "more")], got)
+    junk = [("Get help in Windows", "https://support.microsoft.com/windows", "How to search"), ("Python 3.15.3", "https://python.org", "the latest stable version")]
+    check("search: links that are not about the query are dropped", search.about("latest stable Python version", junk) == junk[1:])
+
+    async def refuses(client, query, n):
+        raise search.Refused("limit")
+
+    async def finds(client, query, n):
+        return [("T", "https://a.example", "S")]
+    keep = search.ENGINES
+    sets = {**c.get("/api/settings").json(), "searxng_url": "", "proxy": ""}
+    search.ENGINES = [refuses, finds]
+    check("search: the next service answers when the first refuses", "https://a.example" in asyncio.run(builtin_tools.web_search(sets, "q")))
+    search.ENGINES = [refuses]
+    check("search: when nobody answers, the model is told not to guess", "Do not guess" in asyncio.run(builtin_tools.web_search(sets, "q")))
+    search.ENGINES = keep
+    from app.system import tor
+    import socket
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        old, tor.PORT = tor.PORT, busy.getsockname()[1]
+        check("Tor: a busy port is not used", tor._free_port() != tor.PORT)
+        c.post("/api/settings", json={"proxy": f"socks5://127.0.0.1:{tor.PORT}"})
+        check("a proxy that answers is shown as working", c.get("/api/proxy").json()["state"] == "ready")
+        tor.PORT = old
+    check("a proxy that is down is shown as down", c.get("/api/proxy").json()["state"] == "error")
+    c.post("/api/settings", json={"proxy": ""})
+    check("no proxy: nothing to show", c.get("/api/proxy").json()["state"] == "off")
+    tor.PT_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tor.PT_CONFIG.write_text("{}")
+    tor.EXE.write_bytes(b"half of a file")
+    check("Tor: a damaged copy is downloaded again", not tor._works())
+
+    async def no_net(url, to=None):
+        raise OSError("no route")
+    keep = tor._fetch, tor._curl
+    tor._fetch = tor._curl = no_net
+    asyncio.run(tor._run())
+    st = tor.status()
+    check("Tor: a failed download says why", st["state"] == "error" and st["error"] == "download" and "no route" in st["detail"], st)
+    tor._fetch, tor._curl = keep
+    tor.state.update(state="ready")
+    check("Tor: a stopped program is not shown as connected", tor.status()["state"] == "error")
+    tor.stop()
+    tor.shutil.rmtree(tor.DIR)
+    c.post("/api/settings", json={"model": "gone:1b"})
+    r = c.post("/api/ollama/delete", json={"name": "gone:1b"})
+    check("the default model can be deleted", r.status_code == 200 and c.get("/api/settings").json()["model"] != "gone:1b", r.text)
     check("no leftover temporary files", not list(data.rglob("*.tmp")))
 
 
