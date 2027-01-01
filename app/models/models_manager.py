@@ -31,6 +31,43 @@ async def sees_images(model, s):
     return "vision" in caps if caps else None
 
 
+_shape: dict[str, tuple] = {}  # model -> (its size, bytes of memory per token of context)
+MIN_CTX = 6144  # the instructions, the tools and a short talk
+
+
+def ctx_that_fits(want, size, per_token, memory):
+    """The context cache lies in the same memory as the model. When both do not fit, macOS starts swapping and everything crawls."""
+    room = memory - size - 0.7 * 2**30  # working buffers
+    return int(min(want, max(MIN_CTX, room // per_token // 1024 * 1024)))
+
+
+async def fit_ctx(model, s):
+    """Context for this model on this computer: the one from the settings, on a Mac not more than its shared memory can hold."""
+    from . import catalog, providers
+    want = int(s["num_ctx"])
+    if not model or model.startswith(providers.API_PREFIX):
+        return want
+    hw = await asyncio.to_thread(catalog.hardware)
+    if not hw.get("unified"):
+        return want
+    if model not in _shape:
+        try:
+            async with httpx.AsyncClient(timeout=10) as c:
+                tags = (await c.get(f"{_base(s)}/api/tags")).json().get("models", [])
+                info = (await c.post(f"{_base(s)}/api/show", json={"model": model})).json().get("model_info") or {}
+            get = lambda k: next((v for n, v in info.items() if n.endswith("." + k) and isinstance(v, (int, float))), 0)  # noqa: E731
+            heads = get("attention.head_count") or 1
+            width = (get("attention.key_length") + get("attention.value_length")) or 2 * get("embedding_length") / heads
+            per = get("block_count") * (get("attention.head_count_kv") or heads) * width * 2  # 16-bit numbers
+            size = next(m["size"] for m in tags if m["name"] in (model, model + ":latest"))
+            if not per:
+                return want
+            _shape[model] = size, per
+        except Exception:
+            return want
+    return ctx_that_fits(want, *_shape[model], hw["vram_gb"] * 2**30)
+
+
 USAGE_FILE = DATA / "model_usage.json"
 DAY = 86400
 
@@ -288,12 +325,33 @@ async def activate(model, preload=True, s=None):
     return {"ok": True, "unloaded": drop}
 
 
-async def _warm(model, s):
+opening = None  # set by the server: (chat or None, settings) -> (messages, tools), everything that goes before the next question
+
+
+async def _warm(model, s, chat=None):
+    """Loads the model and lets it read what goes before the question: the answer then starts sooner."""
+    s = {**s, "model": model, "num_ctx": await fit_ctx(model, s)}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=5)) as c:
-            await c.post(f"{_base(s)}/api/generate", json={"model": model, "options": {"num_ctx": int(s["num_ctx"])}})
+            if not opening:
+                await c.post(f"{_base(s)}/api/generate", json={"model": model, "options": {"num_ctx": s["num_ctx"]}})
+                return
+            msgs, tools = opening(chat, s)
+            body = {"model": model, "messages": msgs + [{"role": "user", "content": "."}], "stream": False, "think": False,
+                    "options": {"num_ctx": s["num_ctx"], "num_predict": 1}, **({"tools": tools} if tools else {})}
+            r = await c.post(f"{_base(s)}/api/chat", json=body)
+            if r.status_code >= 400 and "think" in r.text.lower():
+                body.pop("think")
+                await c.post(f"{_base(s)}/api/chat", json=body)
     except Exception:
         pass
+
+
+async def reread(chat, s):
+    """Naming the chat pushed it out of the model's cache. A slow computer would read it all again before the next answer: do it now."""
+    from . import catalog
+    if catalog.hardware().get("unified"):
+        await _warm(s["model"], s, chat)
 
 
 async def unload_session():

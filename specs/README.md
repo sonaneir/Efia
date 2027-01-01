@@ -32,3 +32,5 @@ A spec can be its own pull request, which is best for large ideas: it is cheaper
 | 0005 | [Website and one-line install](0005-website-install.md) | accepted |
 | 0006 | [Theme button](0006-theme-button.md) | done |
 | 0007 | [Fresh prompts](0007-fresh-prompts.md) | done |
+| 0008 | [Search that finds, and an honest proxy label](0008-search-and-proxy.md) | done |
+| 0009 | [Mac: the whole window, and faster answers](0009-mac-window-and-speed.md) | accepted |

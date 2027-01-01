@@ -8,6 +8,8 @@ import json
 import os
 import platform
 import re
+import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -25,10 +27,10 @@ PT_CONFIG = DIR / "tor" / "pluggable_transports" / "pt_config.json"
 MIRRORS = ["https://dist.torproject.org/torbrowser/", "https://tor.eff.org/dist/torbrowser/",
            "https://archive.torproject.org/tor-package-archive/torbrowser/"]
 PORT = 9077
-URL = f"socks5://127.0.0.1:{PORT}"
-STALL = 45  # seconds without bootstrap progress before trying the next way in
+STALL = {"snowflake": 120}  # seconds without bootstrap progress before trying the next way in; the rest wait 45
 
-state = {"state": "off", "progress": 0, "message": "", "mode": ""}
+# error: what failed ("download" or "connect"), detail: the technical reason
+state = {"state": "off", "progress": 0, "message": "", "mode": "", "error": "", "detail": ""}
 _proc = None
 _task = None
 _lock = asyncio.Lock()
@@ -43,6 +45,8 @@ def _bundle():
 
 
 def status():
+    if state["state"] == "ready" and not ready():  # it was closed or has crashed
+        _set("error", "Tor остановился.", error="connect", detail="tor stopped")
     return dict(state)
 
 
@@ -55,8 +59,8 @@ def _no_window():
 
 
 # ---------------------------------------------------------------- install
-async def _latest(c, dist):
-    html = (await c.get(dist)).text
+async def _latest(fetch, dist):
+    html = await fetch(dist)
     vers = [v for v in re.findall(r'href="(\d+(?:\.\d+)+)/"', html)]
     vers.sort(key=lambda v: [int(x) for x in v.split(".")])
     if not vers:
@@ -64,50 +68,89 @@ async def _latest(c, dist):
     return vers[-1]
 
 
+def _works():
+    """An interrupted or damaged copy must not stay forever."""
+    if not (EXE.exists() and PT_CONFIG.exists()):
+        return False
+    try:
+        return subprocess.run([str(EXE), "--version"], cwd=str(EXE.parent), capture_output=True, timeout=60, env=_env(), **_no_window()).returncode == 0
+    except subprocess.TimeoutExpired:
+        return True  # slow, not broken
+    except OSError:
+        return False
+
+
 async def install():
     """Download + verify (sha256 from torproject.org) + unpack. Direct connection: it's Tor itself."""
-    if EXE.exists():
+    if await asyncio.to_thread(_works):
         return
     DIR.mkdir(parents=True, exist_ok=True)
     errors = []
-    for dist in MIRRORS:
-        try:
-            return await _download(dist)
-        except Exception as e:
-            errors.append(f"{dist.split('/')[2]}: {type(e).__name__}: {e}")
-    raise RuntimeError("не удалось скачать Tor — " + "; ".join(errors))
+    for fetch in (_fetch, _curl):  # the system's curl knows its certificates and gets through where Python does not
+        for dist in MIRRORS:
+            try:
+                return await _download(dist, fetch)
+            except Exception as e:
+                errors.append(f"{dist.split('/')[2]}: {type(e).__name__} {e}".strip()[:160])
+                print(f"tor: {errors[-1]}", flush=True)
+    raise DownloadError("; ".join(errors))
 
 
-async def _download(dist):
+class DownloadError(RuntimeError):
+    pass
+
+
+async def _fetch(url, to=None):
+    """Text of a page, or the file saved to `to`."""
     async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
-        _set("downloading", "Скачиваю Tor с " + dist.split("/")[2] + "…", progress=0)
-        ver = await _latest(c, dist)
-        name = f"tor-expert-bundle-{_bundle()}-{ver}.tar.gz"
-        sums = (await c.get(f"{dist}{ver}/sha256sums-signed-build.txt")).text
-        m = re.search(r"([0-9a-f]{64})\s+" + re.escape(name), sums)
-        if not m:
-            raise RuntimeError("нет контрольной суммы для " + name)
-        tmp = DIR / (name + ".part")
-        h = hashlib.sha256()
-        async with c.stream("GET", f"{dist}{ver}/{name}") as r:
+        if not to:
+            return (await c.get(url)).raise_for_status().text
+        async with c.stream("GET", url) as r:
             r.raise_for_status()
-            total = int(r.headers.get("content-length") or 0)
-            got = 0
-            with open(tmp, "wb") as f:
+            total, got = int(r.headers.get("content-length") or 0), 0
+            with open(to, "wb") as f:
                 async for chunk in r.aiter_bytes(1 << 16):
                     f.write(chunk)
-                    h.update(chunk)
                     got += len(chunk)
                     if total:
                         state["progress"] = int(got * 100 / total)
-    if h.hexdigest() != m.group(1):
+
+
+async def _curl(url, to=None):
+    cmd = ["curl", "-fsSL", "--connect-timeout", "15", "--speed-time", "40", "--speed-limit", "500", "--retry", "2", *(["-o", str(to)] if to else []), url]
+    r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **_no_window())
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-120:] or f"curl {r.returncode}")
+    return r.stdout
+
+
+async def _download(dist, fetch):
+    _set("downloading", "Скачиваю Tor…", progress=0, error="", detail="")
+    ver = await _latest(fetch, dist)
+    name = f"tor-expert-bundle-{_bundle()}-{ver}.tar.gz"
+    m = re.search(r"([0-9a-f]{64})\s+" + re.escape(name), await fetch(f"{dist}{ver}/sha256sums-signed-build.txt"))
+    if not m:
+        raise RuntimeError("no checksum for " + name)
+    tmp, new = DIR / (name + ".part"), DIR / "new"
+    try:
+        await fetch(f"{dist}{ver}/{name}", tmp)
+        if hashlib.sha256(tmp.read_bytes()).hexdigest() != m.group(1):
+            raise RuntimeError("checksum does not match")
+        await asyncio.to_thread(_unpack, tmp, new)
+    finally:
         tmp.unlink(missing_ok=True)
-        raise RuntimeError("контрольная сумма Tor не совпала, файл удалён")
-    with tarfile.open(tmp) as t:
-        t.extractall(DIR, filter="data")
-    tmp.unlink(missing_ok=True)
-    if not EXE.exists():
-        raise RuntimeError("в архиве нет программы tor")
+        shutil.rmtree(new, ignore_errors=True)
+    if not await asyncio.to_thread(_works):
+        raise RuntimeError("the downloaded tor does not start")
+
+
+def _unpack(archive, new):
+    """Aside first, then into place at once: closing Efia in the middle leaves no half of Tor."""
+    shutil.rmtree(new, ignore_errors=True)
+    with tarfile.open(archive) as t:
+        t.extractall(new, filter="data")
+    shutil.rmtree(EXE.parent, ignore_errors=True)
+    os.replace(new / "tor", EXE.parent)
 
 
 # ---------------------------------------------------------------- run
@@ -167,13 +210,28 @@ def _reader(p, last):
         if m:
             state["progress"] = int(m.group(1))
             last[0] = time.time()
-        elif "[err]" in line or "[warn]" in line and "Problem bootstrapping" in line:
-            state["detail"] = line.strip()[-200:]
+        elif "[err]" in line or "[warn]" in line:
+            print(f"tor: {line.strip()}", flush=True)
+            if "Fixing permissions" not in line and "Is this what you wanted" not in line:
+                state["detail"] = re.sub(r"^.*?\[\w+\] ", "", line.strip())[:200]
+
+
+def _free_port():
+    """The usual port, or any free one when another program holds it (a second Efia, for example)."""
+    for port in (PORT, 9077, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return s.getsockname()[1]
+            except OSError:
+                continue
+    return PORT
 
 
 async def _try(mode):
-    global _proc
+    global _proc, PORT
     _kill()
+    PORT = _free_port()
     _set("starting", {"direct": "Подключаюсь к Tor…", "obfs4": "Tor заблокирован, пробую мосты obfs4…",
                       "snowflake": "Пробую мосты snowflake…"}[mode], progress=0, mode=mode)
     _proc = subprocess.Popen([str(EXE), "-f", str(_torrc(mode))], cwd=str(EXE.parent), stdout=subprocess.PIPE,
@@ -184,27 +242,31 @@ async def _try(mode):
         await asyncio.sleep(0.5)
         if state["progress"] >= 100:
             return True
-        if _proc.poll() is not None or time.time() - last[0] > STALL:
+        if _proc.poll() is not None or time.time() - last[0] > STALL.get(mode, 45):
             return False
 
 
 async def _run():
     try:
-        await install()
+        _set("starting", "Подключаюсь к Tor…", progress=0, error="", detail="")
         await asyncio.to_thread(_kill_orphans)
+        await install()
         for mode in ("direct", "obfs4", "snowflake"):
             if await _try(mode):
                 _set("ready", "Tor подключён" + ("" if mode == "direct" else f" (мосты {mode})"), progress=100, mode=mode)
                 return
         _kill()
-        _set("error", "Не удалось подключиться к Tor ни напрямую, ни через мосты.")
+        _set("error", "Не удалось подключиться к Tor ни напрямую, ни через мосты.", error="connect")
     except asyncio.CancelledError:
         _kill()
         _set("off")
         raise
     except Exception as e:
         _kill()
-        _set("error", f"{type(e).__name__}: {e}"[:300])
+        print(f"tor: {type(e).__name__}: {e}", flush=True)
+        download = isinstance(e, DownloadError)
+        _set("error", "Не удалось скачать Tor." if download else "Tor не запустился.", error="download" if download else "connect",
+             detail=(str(e) if download else f"{type(e).__name__}: {e}")[:400])
 
 
 def start():

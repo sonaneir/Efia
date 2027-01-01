@@ -72,7 +72,8 @@ def _tool_guide(s):
 
 def system_prompt(s):
     parts = [s["system_prompt"].strip(),
-             f"Current date and time: {time.strftime('%Y-%m-%d %H:%M')}.",
+             # to the hour: with minutes the beginning is new every minute, and the model reads the whole chat again each time
+             f"Current date and time: {time.strftime('%A, %Y-%m-%d')}, between {time.strftime('%H')}:00 and {time.strftime('%H')}:59.",
              f"Workspace folder for files: {s['workspace']}",
              _tool_guide(s)]
     sk = skills.list_skills()
@@ -137,10 +138,21 @@ def _tool_result(chat, emit, cid, name, res):
     emit({"type": "tool_end", "id": cid, "result": res["text"], **extra})
 
 
+def opening(chat, s):
+    """What the model has to read before the next question: kept the same as in run_turn."""
+    chat = chat or {"messages": []}
+    msgs = [{"role": "system", "content": system_prompt(s)}] + [m for m in chat["messages"] if not _blank(m)]
+    return providers._to_ollama(msgs), build_tools(s, chat, lambda e: None)[0]
+
+
 async def run_turn(chat, s, emit, cancel, before_media=None):
     """Mutates chat['messages'] in place. emit(dict) sends an event to the UI."""
     schemas, dispatch = build_tools(s, chat, emit, before_media)
-    limit = int(s["tool_result_max_chars"])
+    from ..models import models_manager
+    s = {**s, "num_ctx": await models_manager.fit_ctx(s["model"], s)}
+    local = not s["model"].startswith(providers.API_PREFIX)
+    # one page must not fill a small context: a third of it at most
+    limit = min(int(s["tool_result_max_chars"]), int(s["num_ctx"] * 1.3)) if local else int(s["tool_result_max_chars"])
     rounds = max(2, int(s["max_tool_rounds"]))
     seen, per_tool = {}, {}
     wrap_up = False
@@ -159,7 +171,6 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
                     emit({"type": "text", "text": val})
                 elif kind == "usage":
                     # how full the context window is: everything sent + the reply = next request's size
-                    local = not s["model"].startswith(providers.API_PREFIX)
                     chat["usage"] = {"tokens": val["prompt"] + val["completion"],
                                      "ctx": int(s["num_ctx"]) if local else None}
                     if val.get("tps"):

@@ -109,7 +109,7 @@ async def stream_ollama(msgs, tools, s):
         "model": s["model"],
         "messages": _to_ollama(msgs, blind),
         "stream": True,
-        "options": {"temperature": s["temperature"], "num_ctx": int(s["num_ctx"])},
+        "options": {"temperature": s["temperature"], "num_ctx": await models_manager.fit_ctx(s["model"], s)},
     }
     if tools:
         body["tools"] = tools

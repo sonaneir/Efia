@@ -42,7 +42,7 @@ DEFAULTS = {
     "max_tool_rounds": 20,
     "tool_result_max_chars": 15000,
     "proxy": "",                     # web search / pages / catalog go through it: socks5://127.0.0.1:9150 (Tor), http://user:pass@host:port
-    "searxng_url": "",               # optional: use your SearXNG instead of DuckDuckGo
+    "searxng_url": "",               # optional: use your SearXNG instead of Exa and Parallel
     "workspace": str(WORKSPACE),
     "allow_outside_workspace": False,
     "tools": {

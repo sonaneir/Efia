@@ -7,6 +7,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +23,7 @@ from .chat.mcp_manager import manager
 
 STATIC = ROOT / "static"
 running: dict[str, asyncio.Event] = {}
+models_manager.opening = agent.opening
 
 
 @asynccontextmanager
@@ -202,6 +204,32 @@ def tor_status():
     return tor.status()
 
 
+@app.get("/api/proxy")
+async def proxy_status():
+    """Is the chosen proxy really there? state: off, downloading, starting, ready or error."""
+    from .chat.builtin_tools import proxy_of
+    s = load_settings()
+    if (s.get("proxy") or "").strip().lower() == "tor":
+        return {**tor.status(), "tor": True}
+    url = proxy_of(s)
+    if not url:
+        return {"state": "off"}
+    try:
+        u = httpx.URL(url)
+        _, w = await asyncio.wait_for(asyncio.open_connection(u.host, u.port or (443 if u.scheme == "https" else 1080 if "socks" in u.scheme else 80)), 6)
+        w.close()
+        return {"state": "ready"}
+    except Exception as e:
+        return {"state": "error", "detail": type(e).__name__}
+
+
+@app.post("/api/tor")
+async def tor_again():
+    if (load_settings().get("proxy") or "").strip().lower() == "tor":
+        tor.start()
+    return tor.status()
+
+
 @app.get("/api/models")
 async def models():
     """All models: Ollama and the other providers (OpenAI-compatible, on this computer or on the internet)."""
@@ -330,10 +358,12 @@ async def ollama_pull(req: Request):
 async def ollama_delete(req: Request):
     name = (await req.json()).get("name", "")
     s = load_settings()
-    if name == s.get("model"):
-        raise HTTPException(400, "Это модель по умолчанию — сначала выберите другую")
     try:
+        await models_manager.unload([name], s)
         await models_manager.delete_model(name, s)
+        if name == s.get("model"):  # another one becomes the default, if there is any
+            save_settings({"model": ""})
+            await models_manager.list_models(load_settings())
     except Exception as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
@@ -500,6 +530,8 @@ async def _make_title(cid, chat, s):
     if title and not disk.get("renamed"):
         disk["title"], disk["titled"] = title, titles.users(chat)
         _write(disk)
+    if not s["model"].startswith(providers.API_PREFIX):
+        await models_manager.reread(chat, s)
 
 
 @app.get("/api/chats")

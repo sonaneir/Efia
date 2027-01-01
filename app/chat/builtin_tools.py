@@ -1,17 +1,16 @@
 """Built-in tools: web search, page fetch, files, shell."""
 import asyncio
-import base64
 import os
 import re
 import signal
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
 
+from . import search
 from ..config import SKILLS
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -71,8 +70,8 @@ def _fn(name, desc, props, required=()):
 
 
 SCHEMAS = {
-    "web_search": _fn("web_search", "Search the web. Returns titles, links and snippets.",
-                      {"query": {"type": "string"}, "max_results": {"type": "integer", "description": "default 8"}},
+    "web_search": _fn("web_search", "Search the web. Returns titles, links and excerpts of pages.",
+                      {"query": {"type": "string", "description": "what to find, in plain words with the names, versions, places and dates that matter"}, "max_results": {"type": "integer", "description": "default 6"}},
                       ["query"]),
     "fetch_url": _fn("fetch_url", "Download a web page and return its main text (raw text for non-HTML).",
                      {"url": {"type": "string"}}, ["url"]),
@@ -88,50 +87,6 @@ SCHEMAS = {
 
 
 # ------------------------------------------------------------------ web
-async def _duckduckgo(c, query, n):
-    r = await c.post("https://html.duckduckgo.com/html/", data={"q": query})
-    soup = BeautifulSoup(r.text, "html.parser")
-    items = []
-    for res in soup.select(".result"):
-        a = res.select_one("a.result__a")
-        if not a:
-            continue
-        href = a.get("href", "")
-        if "uddg=" in href:
-            href = unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
-        if "duckduckgo.com/y.js" in href:  # ads
-            continue
-        sn = res.select_one(".result__snippet")
-        items.append((a.get_text(" ", strip=True), href, sn.get_text(" ", strip=True) if sn else ""))
-    return items[:n]
-
-
-def _bing_url(href):
-    # bing.com/ck/a?...&u=a1<base64url> -> real URL
-    if "bing.com/ck/" in href:
-        u = parse_qs(urlparse(href).query).get("u", [""])[0]
-        if u.startswith("a1"):
-            b = u[2:] + "=" * (-len(u[2:]) % 4)
-            try:
-                return base64.urlsafe_b64decode(b).decode("utf-8")
-            except Exception:
-                pass
-    return href
-
-
-async def _bing(c, query, n):
-    r = await c.get("https://www.bing.com/search", params={"q": query, "count": max(n, 10)})
-    soup = BeautifulSoup(r.text, "html.parser")
-    items = []
-    for li in soup.select("li.b_algo"):
-        a = li.select_one("h2 a")
-        if not a:
-            continue
-        sn = li.select_one(".b_caption p") or li.select_one("p")
-        items.append((a.get_text(" ", strip=True), _bing_url(a.get("href", "")), sn.get_text(" ", strip=True) if sn else ""))
-    return items[:n]
-
-
 async def _tor_error(s):
     """The same as tor_wait, in English: this one is read by the model."""
     if await tor_wait(s):
@@ -140,31 +95,25 @@ async def _tor_error(s):
     return ""
 
 
-async def web_search(s, query, max_results=8):
-    max_results = int(max_results or 8)
+async def web_search(s, query, max_results=6):
+    max_results = int(max_results or 6)
     if err := await _tor_error(s):
         return err
-    async with web_client(s, 20) as c:
-        if s.get("searxng_url"):
+    n = max(1, min(max_results, 10))
+    if s.get("searxng_url"):
+        async with web_client(s, 20) as c:
             r = await c.get(s["searxng_url"].rstrip("/") + "/search", params={"q": query, "format": "json"})
             r.raise_for_status()
-            res = r.json().get("results", [])[:max_results]
-            items = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in res]
-        else:
-            items, err = [], None
-            for engine in (_duckduckgo, _bing):  # DDG often answers bots with a captcha -> fall back
-                try:
-                    items = await engine(c, query, max_results)
-                except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as e:
-                    items, err = [], e
-                except Exception:
-                    items = []
-                if items:
-                    break
-            if not items and err is not None and proxy_of(s):
-                return PROXY_DOWN.format(e=type(err).__name__)
+            items = [(x.get("title", ""), x.get("url", ""), x.get("content", "")) for x in r.json().get("results", [])[:n]]
+    else:
+        # a new client, and with Tor a new way out, for every engine
+        items, err, answered = await search.search(lambda: web_client(s, 25), str(query).strip(), n)
+        if not items and err is not None and proxy_of(s):
+            return PROXY_DOWN.format(e=type(err).__name__)
+        if not items and not answered:
+            return "Error: no search service answers right now. Do not guess the facts: tell the user that the search did not work."
     if not items:
-        return "Nothing found."
+        return "Nothing found. Try other words."
     return "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
 
 

@@ -234,6 +234,9 @@ class WindowApi:
 
     def maximize(self):
         """A frameless window maximized by Windows covers the taskbar, so fill the work area ourselves."""
+        if sys.platform == "darwin":
+            from app.system import macwindow
+            return macwindow.zoom(self._win)
         if sys.platform != "win32":
             return
         h = _STATE["hwnd"] or _hwnd()
@@ -248,6 +251,11 @@ class WindowApi:
             _STATE["max"] = True
         _frame(h, _STATE["max"])
         self._win.evaluate_js(f"document.body.classList.toggle('maxed', {str(_STATE['max']).lower()})")
+
+    def drag(self):
+        if sys.platform == "darwin":
+            from app.system import macwindow
+            macwindow.drag(self._win)
 
     def copy(self, text):
         """Clipboard from the page: WebView2 blocks navigator.clipboard for this app."""
@@ -481,7 +489,7 @@ def main():
             import webview
             api = WindowApi()
             bg = _theme_bg()
-            mac = sys.platform == "darwin"  # native title bar there and on Linux: our frameless window code is Windows-only
+            mac = sys.platform == "darwin"  # native frame there and on Linux: our frameless window code is Windows-only
             if mac:
                 _mac_identity()
             linux = sys.platform.startswith("linux")
@@ -494,6 +502,9 @@ def main():
                                         text_select=True)
             api._win = win
             box["close"] = win.destroy
+            if mac:
+                from app.system import macwindow
+                win.events.before_show += lambda: macwindow.unite(win)
             trace("webview imported, window created")
 
             def on_loaded():

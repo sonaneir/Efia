@@ -839,10 +839,29 @@ function renderToolBadges() {
     const on = (group || [k]).some(x => t[x]);
     return `<button type="button" class="qtool ${on ? "on" : ""}" data-k="${k}" title="${on ? "Модель использует сама, когда нужно. Нажмите, чтобы выключить" : "Выключено. Нажмите, чтобы включить"}">
       <svg viewBox="0 0 24 24">${icon}</svg>${label}</button>`;
-  }).join("") + (settings.proxy ? `<span class="qtool on anon" title="Интернет-запросы идут через прокси: ${escapeHtml(settings.proxy)}"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg>Через прокси</span>` : "");
+  }).join("") + (settings.proxy ? `<button type="button" class="qtool anon" id="anon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg><span></span></button>` : "");
+  paintAnon(); pollAnon();
+}
+// says what is true now, not what is chosen in the settings
+let anon = { state: "starting" }, anonTimer = null;
+function paintAnon() {
+  const b = $("#anon"); if (!b) return;
+  const isTor = settings.proxy.trim().toLowerCase() === "tor", ok = anon.state === "ready", bad = anon.state === "error";
+  b.classList.toggle("ok", ok); b.classList.toggle("bad", bad);
+  const text = ok ? (isTor ? "Через Tor" : "Через прокси") : bad ? (isTor ? "Tor не работает" : "Прокси не отвечает")
+    : !isTor ? "Проверяю прокси…" : anon.state === "downloading" ? `Скачиваю Tor… ${anon.progress || 0}%` : `Подключаюсь к Tor… ${anon.progress || 0}%`;
+  const el = b.querySelector("span"); if (b.dataset.t !== text) { b.dataset.t = text; el.textContent = text; }
+  b.title = ok ? "Сайты видят чужой адрес, а не ваш" : "Запросы в интернет не отправляются: напрямую Efia их не пустит" + (bad ? "\nНажмите, чтобы узнать причину" : "");
+}
+async function pollAnon() {
+  clearTimeout(anonTimer);
+  if (!settings.proxy) return;
+  if (document.visibilityState === "visible") { try { anon = await api("/api/proxy"); } catch {} paintAnon(); }
+  anonTimer = setTimeout(pollAnon, anon.state === "ready" || anon.state === "error" ? 10000 : 1000);
 }
 $("#toolBadges").onclick = async e => {
   const b = e.target.closest(".qtool"); if (!b) return;
+  if (b.id === "anon") { $("#openSettings").click(); document.querySelector("[data-tab=tools]").click(); $("#proxyInput").scrollIntoView({ block: "center" }); return; }
   const spec = QUICK_TOOLS.find(x => x[0] === b.dataset.k), keys = spec[3] || [spec[0]];
   const on = !b.classList.contains("on");
   if (on && spec[0] === "run_command" && !(await uiConfirm("Разрешить команды?", "Модель сможет сама запускать команды терминала на этом компьютере.", "Разрешить"))) return;
@@ -852,7 +871,7 @@ $("#toolBadges").onclick = async e => {
 };
 document.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => {
   $("#proxyInput").value = b.dataset.proxy; $("#proxyResult").textContent = "";
-  if (b.dataset.proxy === "tor") { api("/api/settings", { method: "POST", body: JSON.stringify({ proxy: "tor" }) }).then(s => { settings = s; renderToolBadges(); pollTor(); }); }
+  if (b.dataset.proxy === "tor") { anon = { state: "starting" }; api("/api/settings", { method: "POST", body: JSON.stringify({ proxy: "tor" }) }).then(s => { settings = s; renderToolBadges(); pollTor(); }); }
 });
 let torTimer = null;
 async function pollTor() {
@@ -864,8 +883,17 @@ async function pollTor() {
   box.className = "hint tor-" + st.state;
   box.querySelector("i").style.width = (st.state === "ready" ? 100 : st.progress || 0) + "%";
   const label = { off: "Tor выключен — сохраните настройки, чтобы запустить", downloading: `Скачиваю Tor… ${st.progress}%`,
-    starting: `${st.message} ${st.progress}%`, ready: st.message + " ✓", error: st.message }[st.state] || st.message;
-  box.querySelector(".tor-text").textContent = label;
+    starting: `${st.message} ${st.progress}%`, ready: st.message + " ✓", error: "!" + st.message + st.detail }[st.state] || st.message;
+  if (box.dataset.t !== label) {  // separate pieces: each is translated by itself
+    box.dataset.t = label; const t = box.querySelector(".tor-text");
+    t.textContent = st.state === "error" ? st.message || "Tor не запустился." : label;
+    if (st.state === "error") {
+      const why = document.createElement("code"), again = document.createElement("button");
+      why.textContent = st.detail || ""; again.type = "button"; again.className = "small"; again.textContent = "Повторить";
+      again.onclick = async () => { await api("/api/tor", { method: "POST" }); anon = { state: "starting" }; pollTor(); pollAnon(); };
+      t.append(why, again);
+    }
+  }
   if (st.state === "downloading" || st.state === "starting" || st.state === "off") torTimer = setTimeout(pollTor, 700);
 }
 $("#proxyInput").addEventListener("input", pollTor);
@@ -1023,6 +1051,18 @@ function jobText(j) {
   if (j.status === "pulling") return j.phase || "загрузка";
   return JOB_TEXT[j.status] || j.status;
 }
+// changes only the rows that differ: the list stays in place while a percentage runs, and can be scrolled
+function setRows(box, html) {
+  const next = document.createElement("template"); next.innerHTML = html;
+  const now = [...box.children].filter(x => !x.matches(".ofix")), want = [...next.content.children];
+  want.forEach((el, i) => {
+    const key = el.outerHTML, old = now[i];
+    if (old && old.srcHtml === key) return;
+    if (old) old.replaceWith(el); else box.append(el);
+    el.srcHtml = key;
+  });
+  now.slice(want.length).forEach(el => el.remove());
+}
 async function loadOllamaModels() {
   clearTimeout(modelPoll);
   const d = await api("/api/ollama/models");
@@ -1040,11 +1080,11 @@ async function loadOllamaModels() {
       </div>
       ${m.default ? "" : '<button type="button" class="small" data-act="default">Сделать основной</button>'}
       <button type="button" class="ghost small" data-act="update" title="Скачать свежую версию">Обновить</button>
-      ${m.default ? "" : '<button type="button" class="ghost small danger-text" data-act="delete">Удалить</button>'}
+      <button type="button" class="ghost small danger-text" data-act="delete">Удалить</button>
     </div>`).join("");
   const pend = (d.pending || []).map(p => `<div class="model-row"><div class="m-main"><div class="m-name">${escapeHtml(p.name)}</div>
       <div class="m-meta"><span class="m-job ${p.job.status}" title="${escapeHtml(p.job.error || "")}">${jobText(p.job)}${p.job.error ? ": " + escapeHtml(p.job.error) : ""}</span></div></div></div>`).join("");
-  $("#modelList").innerHTML = (rows + pend) || "<p class='hint'>Моделей нет — скачайте первую выше.</p>";
+  setRows($("#modelList"), (rows + pend) || "<p class='hint'>Моделей нет — скачайте первую выше.</p>");
   $("#modelLog").innerHTML = (d.log || []).length
     ? "<div class='side-label'>Журнал</div>" + d.log.map(l => `<div class="hint">${new Date(l.t * 1000).toLocaleString()} — ${escapeHtml(l.text)}</div>`).join("") : "";
   const busy = [...d.models.map(m => m.job), ...(d.pending || []).map(p => p.job)].some(j => j && ["queued", "pulling"].includes(j.status));
@@ -1065,7 +1105,7 @@ $("#modelList").onclick = async e => {
     const me = lastOllama.find(m => m.name === name), twin = lastOllama.some(m => m.name !== name && m.digest === me?.digest);
     const text = twin ? "Удалится только это имя — сама модель останется под другим." : "Файлы модели будут удалены с диска. Скачать её можно будет заново.";
     if (!(await uiConfirm(`Удалить ${prettyModel(name).title}?`, text, "Удалить"))) return;
-    try { await api("/api/ollama/delete", { method: "POST", body: JSON.stringify({ name }) }); toast("Модель удалена"); await loadModels(); }
+    try { await api("/api/ollama/delete", { method: "POST", body: JSON.stringify({ name }) }); toast("Модель удалена"); settings = await api("/api/settings"); await loadModels(); loadCatalog(); }
     catch (err) { toast(err.message, "err"); }
   }
   loadOllamaModels();
@@ -1280,8 +1320,10 @@ $("#skillBtn").onclick = async () => {
 
 // ------------------------------------------------------------------ catalog of fresh uncensored models
 const FIT = { gpu: "влезет в видеокарту", moe: "часть на процессоре, но быстро (MoE)", partial: "частично на процессоре — медленнее" };
+let catTimer = null;
 async function loadCatalog(force = false) {
-  $("#catalogList").innerHTML = `<p class="hint">${force ? "Ищу свежие модели…" : "Загружаю подборку…"}</p>`;
+  clearTimeout(catTimer);
+  if (force || !$("#catalogList .cat-row")) setRows($("#catalogList"), `<p class="hint">${force ? "Ищу свежие модели…" : "Загружаю подборку…"}</p>`);
   let d;
   try { d = await api("/api/catalog" + (force ? "?force=true" : "")); }
   catch (e) { $("#catalogList").innerHTML = `<p class="err">${escapeHtml(e.message)}</p>`; return; }
@@ -1304,10 +1346,10 @@ async function loadCatalog(force = false) {
         <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(mac && x.fit === "gpu" ? "поместится в память" : FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
       ${btn}</div>`;
   }).join("");
-  $("#catalogList").innerHTML = rows ? (d.error ? `<p class="err">Не удалось обновить: ${escapeHtml(d.error)}</p>` : "") + rows
-    : `<p class="hint">${d.error ? "Не удалось связаться с Hugging Face: " + escapeHtml(d.error) : "Подходящих моделей не нашлось."}</p>`;
+  setRows($("#catalogList"), rows ? (d.error ? `<p class="err">Не удалось обновить: ${escapeHtml(d.error)}</p>` : "") + rows
+    : `<p class="hint">${d.error ? "Не удалось связаться с Hugging Face: " + escapeHtml(d.error) : "Подходящих моделей не нашлось."}</p>`);
   if ((d.items || []).some(x => x.new)) { api("/api/catalog/seen", { method: "POST" }); $("#modelNotice").hidden = true; }
-  if (Object.values(jobs).some(j => ["queued", "pulling"].includes(j.status)) && dlg.open) setTimeout(() => !$("[data-pane=models]").hidden && loadCatalog(), 2000);
+  if (Object.values(jobs).some(j => ["queued", "pulling"].includes(j.status)) && dlg.open) catTimer = setTimeout(() => dlg.open && !$("[data-pane=models]").hidden && loadCatalog(), 2000);
 }
 $("#catRefresh").onclick = () => loadCatalog(true);
 $("#catalogList").onclick = async e => {
@@ -1467,12 +1509,23 @@ document.addEventListener("click", async e => {
   setTimeout(checkSetup, 400);
 });
 
+// ------------------------------------------------------------------ focus outline only for those who walk with the keyboard
+addEventListener("keydown", e => { if (e.key === "Tab") document.body.classList.add("kbd"); }, true);
+addEventListener("pointerdown", () => document.body.classList.remove("kbd"), true);
+
 // ------------------------------------------------------------------ window controls
 document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => window.pywebview?.api?.[b.dataset.win]?.());
 document.querySelector(".brandbar").ondblclick = e => { if (!e.target.closest("button")) window.pywebview?.api?.maximize?.(); };
 $("header").ondblclick = e => { if (e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
-// on a Mac and on Linux the window keeps its native title bar and edges, so ours stay hidden
+// on a Mac and on Linux the window keeps its native buttons and edges, so ours stay hidden
 const OWN_FRAME = /Win/.test(navigator.platform);
+if (/Mac/.test(navigator.platform)) window.addEventListener("pywebviewready", () => {
+  document.body.classList.add("mac");  // the page also fills the title bar: leave room for the system's buttons
+  for (const el of document.querySelectorAll(".pywebview-drag-region")) {
+    el.classList.remove("pywebview-drag-region");  // the system moves the window smoother than pywebview
+    el.addEventListener("mousedown", e => { if (e.button === 0 && e.detail < 2 && !e.target.closest("button, input, select, .model-menu")) window.pywebview.api.drag(); });
+  }
+});
 window.addEventListener("pywebviewready", async () => {
   if (!OWN_FRAME) return;
   document.body.classList.add("native");
