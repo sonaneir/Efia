@@ -1,9 +1,11 @@
 """Opens the real window with an empty data folder and closes it again. Needs a screen (on a server: xvfb-run)."""
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,5 +39,23 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     except subprocess.TimeoutExpired:
         p.kill()
     print(log.read_text("utf-8", "replace")[-3000:])
+exe = ROOT / ".venv/Efia/Efia.exe"
+if ok and exe.exists():  # docks start the program by its path alone, without main.py
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        subprocess.run([str(exe)], env={**env, "LOCALMIND_DATA": tmp, "LOCALMIND_PORT": str(port)}, timeout=30, stdin=subprocess.DEVNULL)
+        end, ok = time.time() + 40, False
+        while time.time() < end and not ok:
+            try:
+                ok = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3).status == 200
+            except OSError:
+                time.sleep(0.5)
+        for line in subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace").stdout.splitlines():
+            f = line.split()
+            if len(f) == 5 and f[1] == f"127.0.0.1:{port}" and f[2].endswith(":0"):  # the one that listens: ours
+                subprocess.run(["taskkill", "/F", "/T", "/PID", f[4]], capture_output=True)
+        print("Efia.exe without arguments opens Efia:", ok)
 print("Window: ok" if ok else f"Window: FAILED (exit code {p.returncode})")
 sys.exit(not ok)

@@ -84,6 +84,18 @@ def _rebrand(exe, ico):
         raise ctypes.WinError(ctypes.get_last_error())
 
 
+def start_alone():
+    """Docks remember only the path of a running program, and Efia.exe by itself is just Python, which quits at once.
+    Python runs this line at every start: Efia.exe without arguments opens main.py."""
+    import sysconfig
+    f = Path(sysconfig.get_path("purelib")) / "efia_start.pth"
+    line = ("import sys, os; len(sys.orig_argv) == 1 and os.path.basename(sys.executable).lower() == 'efia.exe' and "
+            "[__import__('subprocess').Popen([sys.executable, os.path.join(r, 'main.py')], cwd=r) and os._exit(0) "
+            "for r in [os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))))]]\n")
+    if not f.exists() or f.read_text("utf-8") != line:
+        f.write_text(line, "utf-8")
+
+
 def build():
     base = Path(sys.base_prefix)
     out = ROOT / ".venv" / "Efia"  # next to pyvenv.cfg: that is how Python finds the packages of this environment
@@ -100,6 +112,7 @@ def build():
     code = "import sys, webview, fastapi; sys.exit(0 if sys.prefix != sys.base_prefix else 3)"
     if subprocess.run([str(exe), "-c", code], timeout=60).returncode:
         raise RuntimeError("the copy does not start")
+    start_alone()
     return exe
 
 

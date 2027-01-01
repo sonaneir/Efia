@@ -30,3 +30,5 @@ A spec can be its own pull request, which is best for large ideas: it is cheaper
 | 0003 | [Memory and load on a Mac](0003-mac-memory.md) | accepted |
 | 0004 | [Linux](0004-linux.md) | accepted |
 | 0005 | [Website and one-line install](0005-website-install.md) | accepted |
+| 0006 | [Theme button](0006-theme-button.md) | done |
+| 0007 | [Fresh prompts](0007-fresh-prompts.md) | done |

@@ -406,6 +406,13 @@ def _single_instance():
 def main():
     if not _single_instance():
         return
+    if sys.platform == "win32":
+        from app import winexe, winloop
+        winloop.install()
+        try:  # copies installed before 1.2.1 do not have it yet
+            winexe.start_alone()
+        except OSError as e:
+            print(f"start without arguments: {e}")
     port = int(os.environ.get("LOCALMIND_PORT") or free_port())
     url = f"http://127.0.0.1:{port}"
     box = {}
