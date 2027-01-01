@@ -817,6 +817,7 @@ $("#sideBtn").onclick = async () => {
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ sidebar: !hidden }) });
 };
 $("#showNew").onclick = () => $("#newChat").click();
+$("#newChat kbd").textContent = /Mac/.test(navigator.platform) ? "⌘N" : "Ctrl+N";
 let upd = {}, updTimer;
 function showUpdate(u) {
   upd = u;
