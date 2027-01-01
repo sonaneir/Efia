@@ -15,14 +15,14 @@ mcp = _Server("demo")
 
 @mcp.tool()
 def roll_dice(sides: int = 6, count: int = 1) -> str:
-    """Бросить кости: count костей по sides граней."""
+    """Roll dice: count dice with this many sides."""
     rolls = [random.randint(1, sides) for _ in range(count)]
-    return f"{rolls} (сумма {sum(rolls)})"
+    return f"{rolls} (sum {sum(rolls)})"
 
 
 @mcp.tool()
 def word_count(text: str) -> int:
-    """Посчитать количество слов в тексте."""
+    """Count the words in a text."""
     return len(text.split())
 
 

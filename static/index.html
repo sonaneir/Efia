@@ -62,11 +62,12 @@
     <div id="slashMenu" class="slash-menu" hidden></div>
     <div id="queue"></div>
     <div id="attachments"></div>
+    <div id="visionHint" hidden></div>
     <div id="skillChips"></div>
     <div class="row">
-      <label class="icon-btn" title="Прикрепить изображение">
+      <label class="icon-btn" title="Прикрепить картинку или видео">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-        <input id="fileInput" type="file" accept="image/*" multiple hidden></label>
+        <input id="fileInput" type="file" accept="image/*,video/*,.mkv" multiple hidden></label>
       <button id="skillBtn" type="button" class="icon-btn" title="Скиллы ( / )">
         <svg viewBox="0 0 24 24"><path d="M5 3.5h10.5L19 7v13.5H5z M15.5 3.5V7H19 M8.5 11.5h7M8.5 15h5"/></svg></button>
       <textarea id="input" rows="1" placeholder="Спросите что-нибудь…  / — скиллы"></textarea>
@@ -175,16 +176,49 @@
   </section>
 
   <section data-pane="mcp" hidden>
-    <p class="hint">Формат как у Claude Desktop. Файл: <code id="mcpPath"></code></p>
-    <textarea id="mcpConfig" rows="12" spellcheck="false"></textarea>
-    <div class="row"><button id="mcpSave" type="button" class="primary">Сохранить и перезапустить</button></div>
-    <div id="mcpStatus"></div>
+    <div id="mcpList">
+      <div class="cat-head">
+        <div><div class="src-title">MCP-серверы</div>
+          <div class="hint">Дают модели новые инструменты: файлы, календарь, GitHub и другое. Подходят те же серверы, что и для Claude.</div></div>
+        <div class="row-btns">
+          <button id="mcpNew" type="button" class="ghost small">Создать свой</button>
+          <button id="mcpAdd" type="button" class="primary small">Подключить</button>
+        </div>
+      </div>
+      <div id="mcpStatus"></div>
+      <details class="raw"><summary>Настройки файлом (JSON)</summary>
+        <p class="hint">Формат как у Claude Desktop. Файл: <code id="mcpPath"></code></p>
+        <textarea id="mcpConfig" rows="12" spellcheck="false"></textarea>
+        <div class="row"><button id="mcpSave" type="button" class="small">Сохранить и перезапустить</button></div>
+      </details>
+    </div>
+    <div id="mcp-server" class="mcp-form" hidden>
+      <div class="src-title"></div>
+      <label>Имя <input id="mcName" placeholder="filesystem"></label>
+      <label>Команда или адрес <input id="mcWhere" spellcheck="false" placeholder="npx -y @modelcontextprotocol/server-filesystem C:/Docs  ·  https://example.com/mcp"></label>
+      <label>Ключи и переменные, по одной на строке (необязательно) <textarea id="mcVars" rows="3" spellcheck="false" placeholder="API_KEY=..."></textarea></label>
+      <p class="hint">Сервер работает как обычная программа на вашем компьютере. Подключайте только те, которым доверяете.</p>
+      <div class="row-btns"><button type="button" class="ghost small" data-mcp-back>Отмена</button><button id="mcSave" type="button" class="primary small">Подключить</button></div>
+    </div>
+    <div id="mcp-new" class="mcp-form" hidden>
+      <div class="src-title">Свой сервер</div>
+      <p class="hint">Efia создаст готовый пример на Python. Каждая функция в нём становится инструментом модели. Ставить ничего не нужно.</p>
+      <label>Имя <input id="mcNewName" placeholder="my-tools"></label>
+      <div class="row-btns"><button type="button" class="ghost small" data-mcp-back>Отмена</button><button id="mcCreate" type="button" class="primary small">Создать</button></div>
+    </div>
+    <div id="mcp-code" class="mcp-form" hidden>
+      <div class="src-title"></div>
+      <textarea id="mcCode" rows="18" spellcheck="false"></textarea>
+      <p class="hint">Файл: <code id="mcCodePath"></code></p>
+      <div class="row-btns"><button type="button" class="ghost small" data-mcp-back>Закрыть</button><button id="mcCodeSave" type="button" class="primary small">Сохранить и перезапустить</button></div>
+    </div>
+    <p id="mcpBusy" class="hint" hidden>Подключаюсь…</p>
   </section>
 
   <section data-pane="skills" hidden>
     <div class="cat-head">
       <div><div class="src-title">Скиллы</div>
-        <div class="hint">Инструкции для типовых задач, как в Claude. Модель сама подключает подходящий скилл, а вы можете вызвать любой через <code>/имя</code> в поле ввода. Формат совместим со скиллами Claude (папка с <code>SKILL.md</code>).</div></div>
+        <div class="hint">Инструкции для типовых задач, как в Claude. Модель сама подключает подходящий скилл, а вы можете вызвать любой через <code>/name</code> в поле ввода. Формат совместим со скиллами Claude (папка с <code>SKILL.md</code>).</div></div>
       <div class="row-btns">
         <label class="ghost small btn-like">Импорт…<input id="skillImport" type="file" accept=".zip,.md,.skill" hidden></label>
         <button id="skillNew" type="button" class="primary small">Создать</button>
@@ -205,6 +239,8 @@
     <button id="saveSettings" type="button" class="primary">Сохранить</button>
   </div>
 </dialog>
+
+<div id="dropZone"><span>Отпустите, чтобы прикрепить</span></div>
 
 <dialog id="langDlg" class="mini">
   <div class="c-title">Выберите язык</div>

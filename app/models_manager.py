@@ -8,7 +8,7 @@ import time
 import httpx
 
 from . import model_traits
-from .config import DATA, load_settings
+from .config import DATA, load_settings, write_text
 
 _caps: dict[str, list] = {}  # digest -> Ollama capabilities (asking /api/show doesn't load the model)
 
@@ -17,10 +17,19 @@ async def _capabilities(c, base, name, digest):
     if digest not in _caps:
         try:
             r = await c.post(f"{base}/api/show", json={"model": name})
+            r.raise_for_status()
             _caps[digest] = r.json().get("capabilities") or []
         except Exception:
             return []
     return _caps[digest]
+
+
+async def sees_images(model, s):
+    """True / False, or None when Ollama doesn't say."""
+    async with httpx.AsyncClient(timeout=10) as c:
+        caps = await _capabilities(c, _base(s), model, model)
+    return "vision" in caps if caps else None
+
 
 USAGE_FILE = DATA / "model_usage.json"
 DAY = 86400
@@ -43,7 +52,7 @@ def _load_usage():
 
 
 def _save_usage(u):
-    USAGE_FILE.write_text(json.dumps(u, ensure_ascii=False, indent=2), "utf-8")
+    write_text(USAGE_FILE, json.dumps(u, ensure_ascii=False, indent=2))
 
 
 def _log(u, text):
@@ -87,7 +96,7 @@ async def list_models(s=None):
             "last_used": seen[name],
             "default": name == s.get("model"),
             "job": jobs.get(name),
-            "caps": caps.get(name, []),
+            "caps": caps.get(name, []), "vision": "vision" in caps[name] if caps.get(name) else None,
             **model_traits.describe(name, caps.get(name), (m.get("details") or {}).get("parameter_size", "")),
         })
     if changed:
@@ -138,6 +147,10 @@ async def pull_model(name, s=None):
                         if d.get("total"):
                             job["total"], job["completed"] = d["total"], d.get("completed", 0)
             after = await _digest(name, s)
+            if not before:  # only what Efia downloaded may be deleted by Efia later
+                u = _load_usage()
+                u["ours"] = sorted(set(u.get("ours") or []) | {name})
+                _save_usage(u)
             job["status"] = "updated" if before and after != before else ("downloaded" if not before else "up_to_date")
         except Exception as e:
             msg = str(e)
@@ -181,12 +194,17 @@ async def maintenance(force=False):
     except Exception:
         return  # Ollama not running: try again next hour
 
+    u = _load_usage()
+    if "ours" not in u:  # made by a version that did not write down what it downloaded
+        u["ours"] = []
+        _save_usage(u)
     days = int(s.get("auto_delete_days") or 0)
     # safety: without a chosen default we don't know what to keep, so nothing is deleted
     if days > 0 and s.get("model"):
         remaining = len(models)
+        ours = set(u["ours"])
         for m in models:
-            if m["name"] == s.get("model"):
+            if m["name"] == s.get("model") or m["name"] not in ours:  # the others belong to the user's other programs
                 continue
             if remaining <= 1:
                 break  # never remove the last model

@@ -1,6 +1,7 @@
 """Paths and persistent settings."""
 import json
 import os
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,6 +11,7 @@ SKILLS = DATA / "skills"
 WORKSPACE = DATA / "workspace"
 SETTINGS_FILE = DATA / "settings.json"
 MCP_FILE = DATA / "mcp.json"
+MCP_SERVERS = DATA / "mcp-servers"   # servers written by the user in Settings → MCP
 
 for d in (DATA, CHATS, SKILLS, WORKSPACE):
     d.mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,24 @@ DEFAULTS = {
 }
 
 
+def write_text(path: Path, text: str):
+    """Writes a file whole or not at all: closing Efia in the middle must not leave a broken chat."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, "utf-8")
+    for i in range(20):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:  # Windows: somebody is reading the file right now
+            if i == 19:
+                raise
+            time.sleep(0.05)
+
+
+# an empty field in the settings arrives as 0: keep numbers usable
+LIMITS = {"num_ctx": (2048, 2_000_000), "max_tool_rounds": (2, 200), "tool_result_max_chars": (1000, 1_000_000),
+          "temperature": (0, 2), "auto_delete_days": (0, 3650)}
+
+
 def load_settings() -> dict:
     s = json.loads(json.dumps(DEFAULTS))
     if SETTINGS_FILE.exists():
@@ -80,17 +100,37 @@ def save_settings(s: dict) -> dict:
     tools = {**merged["tools"], **s.get("tools", {})}
     merged.update({k: v for k, v in s.items() if k in DEFAULTS})
     merged["tools"] = tools
-    SETTINGS_FILE.write_text(json.dumps(merged, ensure_ascii=False, indent=2), "utf-8")
+    for k, (lo, hi) in LIMITS.items():
+        try:
+            merged[k] = type(DEFAULTS[k])(merged[k]) if merged[k] or lo == 0 else DEFAULTS[k]
+            merged[k] = min(hi, max(lo, merged[k]))
+        except (TypeError, ValueError):
+            merged[k] = DEFAULTS[k]
+    write_text(SETTINGS_FILE, json.dumps(merged, ensure_ascii=False, indent=2))
     return merged
 
 
 def load_mcp_config() -> dict:
     if not MCP_FILE.exists():
         MCP_FILE.write_text(json.dumps({"mcpServers": {}}, indent=2), "utf-8")
-    return json.loads(MCP_FILE.read_text("utf-8"))
+    try:
+        cfg = json.loads(MCP_FILE.read_text("utf-8-sig"))
+        return cfg if isinstance(cfg.get("mcpServers"), dict) else {**cfg, "mcpServers": {}}
+    except (ValueError, AttributeError) as e:  # edited by hand with a mistake: say so instead of failing at start
+        return {"mcpServers": {}, "error": f"mcp.json: {e}"}
 
 
 def save_mcp_config(cfg: dict):
-    if not isinstance(cfg.get("mcpServers"), dict):
+    """Takes what people copy from a server's README: with "mcpServers", or only what goes inside it."""
+    if not isinstance(cfg, dict):
         raise ValueError('В конфиге должен быть объект "mcpServers"')
-    MCP_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+    if "mcpServers" not in cfg and cfg and all(isinstance(v, dict) and (v.get("command") or v.get("url")) for v in cfg.values()):
+        cfg = {"mcpServers": cfg}
+    servers = cfg.get("mcpServers")
+    if not isinstance(servers, dict):
+        raise ValueError('В конфиге должен быть объект "mcpServers"')
+    for name, c in servers.items():
+        if not isinstance(c, dict) or not (c.get("command") or c.get("url")):
+            raise ValueError(f"Сервер «{name}»: нужна команда или адрес")
+    cfg.pop("error", None)
+    write_text(MCP_FILE, json.dumps(cfg, ensure_ascii=False, indent=2))

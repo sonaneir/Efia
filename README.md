@@ -101,6 +101,10 @@ Close Efia, run `git pull` in its folder and run the install script again. Chats
 
 ![The model searches the web while the next message waits in the queue](docs/screenshots/live.png)
 
+### Show it a picture or a video
+
+Drop files into the window, paste them, or press **+**. A video is turned into up to 16 frames with their times, so the model sees what happens but does not hear the sound. This needs a model marked “sees images”; if the chosen one cannot, Efia says so before you send and offers another.
+
 ### Pictures, video and sound
 
 Ask “draw…”, “make a video…”, “read this aloud”, “voice a dialogue between…” or “make the sound of rain” and the result appears in the chat. Everything is computed on your machine. Results can be saved or redone, and a picture can be animated.
@@ -130,7 +134,7 @@ The model decides when to search the web, open a page, or read or write a file i
 
 - The list shows whether a model is local or an API model, what it suits and what it can do.
 - Once a day Efia looks for popular uncensored models on Hugging Face and picks a size for your hardware.
-- Installed models update themselves. Those unused for 30 days are deleted, except the default one. The period can be changed and deletion can be turned off.
+- Installed models update themselves. Those that Efia downloaded and that stay unused for 30 days are deleted, except the default one; models you installed yourself are never touched. The period can be changed and deletion can be turned off.
 - Memory is freed when you switch to a chat with another model or close the app.
 - Besides Ollama you can connect several other providers at once in **Settings → Connection**. Local programs (LM Studio, llama.cpp, vLLM, Jan, KoboldCpp) are found automatically while they run. Online services (OpenRouter, OpenAI, Google Gemini, Mistral, DeepSeek, Groq, xAI) need your key and receive the conversation.
 
@@ -146,7 +150,19 @@ The model decides when to search the web, open a page, or read or write a file i
 
 A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Skills can be created in the app or imported from a `.zip`.
 
-MCP servers are added in **Settings → MCP** in the same format as Claude Desktop. Example server: [`examples/demo_mcp_server.py`](examples/demo_mcp_server.py).
+MCP servers give the model new tools. In **Settings → MCP** there are two ways:
+
+- **Connect** an existing one: paste its command or address. Servers made for Claude work too, and the settings file has the same format as in Claude Desktop.
+- **Create your own**: Efia writes a working Python example and opens it in an editor. Every function marked `@mcp.tool()` becomes a tool, and saving restarts the server. Nothing has to be installed.
+
+```python
+@mcp.tool()
+def door_code(room: str) -> str:
+    """Get the door code of an office room by its name."""
+    return CODES[room]
+```
+
+A server is an ordinary program with access to your computer, so connect only the ones you trust. One more example: [`examples/demo_mcp_server.py`](examples/demo_mcp_server.py).
 
 ![Skills via /](docs/screenshots/skills.png)
 
@@ -182,7 +198,7 @@ This is what goes to the internet:
 
 ## Development
 
-Python (FastAPI, pywebview) and plain HTML/CSS/JS with no build step. Decisions, rules and test commands are in [CLAUDE.md](CLAUDE.md) (in Russian), which Claude Code also reads by itself.
+Python (FastAPI, pywebview) and plain HTML/CSS/JS with no build step. Run `.venv\Scripts\python tests\check.py` (on a Mac `.venv/bin/python tests/check.py`) after a change. Decisions, rules and test commands are in [CLAUDE.md](CLAUDE.md) (in Russian), which Claude Code also reads by itself.
 
 ```
 main.py                 window and server start
@@ -203,5 +219,6 @@ app/osinfo.py           memory and graphics card on different systems
 app/skills.py           skills
 app/mcp_manager.py      MCP servers
 static/                 interface and translations
+tests/check.py          checks of the server part, no models needed
 data/                   your chats and settings, never in git
 ```

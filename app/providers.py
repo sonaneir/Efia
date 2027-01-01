@@ -61,8 +61,24 @@ def _safe_args(a):
         return {}
 
 
+def user_text(m, blind=False):
+    """The user's message with a note about attached videos (a video is sent as its frames). blind: the model can't see pictures."""
+    text, imgs = m.get("content") or "", m.get("images") or []
+    if not imgs:
+        return text
+    if blind:
+        what = "a video" if m.get("videos") else "a picture" if len(imgs) == 1 else f"{len(imgs)} pictures"
+        return text + (f"\n\n[The user attached {what}, but this model cannot see pictures. If the request needs looking at it, say so and "
+                       "advise choosing a model marked \"sees images\". Do not guess what is shown.]")
+    for v in m.get("videos") or []:
+        times = ", ".join(f"{int(t) // 60}:{int(t) % 60:02d}" for t in v["times"])
+        text += (f"\n\n[Attached video \"{v['name']}\", {round(v['duration'])} s long. Images {v['start'] + 1}-{v['start'] + len(v['times'])} of this message "
+                 f"are its frames in order, at {times}. Treat them as one video. Its sound is not available to you.]")
+    return text
+
+
 # ---------------------------------------------------------------- Ollama native
-def _to_ollama(msgs):
+def _to_ollama(msgs, blind=False):
     out = []
     for m in msgs:
         r = m["role"]
@@ -77,8 +93,8 @@ def _to_ollama(msgs):
                 ]
             out.append(o)
         else:
-            o = {"role": r, "content": m.get("content") or ""}
-            if m.get("images"):
+            o = {"role": r, "content": user_text(m, blind)}
+            if m.get("images") and not blind:
                 o["images"] = [_strip_data_url(i) for i in m["images"]]
             out.append(o)
     return out
@@ -86,9 +102,11 @@ def _to_ollama(msgs):
 
 async def stream_ollama(msgs, tools, s):
     base = s["base_url"].rstrip("/").removesuffix("/v1")
+    from . import models_manager
+    blind = any(m.get("images") for m in msgs) and await models_manager.sees_images(s["model"], s) is False
     body = {
         "model": s["model"],
-        "messages": _to_ollama(msgs),
+        "messages": _to_ollama(msgs, blind),
         "stream": True,
         "options": {"temperature": s["temperature"], "num_ctx": int(s["num_ctx"])},
     }
@@ -97,7 +115,6 @@ async def stream_ollama(msgs, tools, s):
     # explicit false matters: reasoning models (qwen3 etc.) think by default otherwise
     body["think"] = bool(s.get("think"))
 
-    from . import models_manager
     if s["model"] not in models_manager.session_models:  # another model of Efia's in memory: free it first
         await models_manager.activate(s["model"], preload=False, s=s)
     models_manager.session_models.add(s["model"])
@@ -150,22 +167,35 @@ async def stream_ollama(msgs, tools, s):
 
 # ---------------------------------------------------------------- OpenAI-compatible
 def _to_openai(msgs):
-    out = []
+    out, waiting = [], []  # waiting: tool calls without a result (the user pressed stop); APIs refuse such a history
+
+    def close():
+        out.extend({"role": "tool", "tool_call_id": i, "content": "Cancelled by the user."} for i in waiting)
+        waiting.clear()
+
     for m in msgs:
         r = m["role"]
+        if r == "tool":
+            if m["tool_call_id"] not in waiting:
+                continue
+            waiting.remove(m["tool_call_id"])
+        else:
+            close()
         if r == "tool":
             out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
         elif r == "assistant":
             o = {"role": "assistant", "content": m.get("content") or ""}
             if m.get("tool_calls"):
                 o["tool_calls"] = m["tool_calls"]
+                waiting.extend(tc["id"] for tc in m["tool_calls"])
             out.append(o)
         elif r == "user" and m.get("images"):
-            parts = [{"type": "text", "text": m.get("content") or ""}]
+            parts = [{"type": "text", "text": user_text(m) or "Describe the picture."}]
             parts += [{"type": "image_url", "image_url": {"url": i}} for i in m["images"]]
             out.append({"role": "user", "content": parts})
         else:
             out.append({"role": r, "content": m.get("content") or ""})
+    close()
     return out
 
 

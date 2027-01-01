@@ -94,6 +94,11 @@ WRAP_UP = ("No more tools: there is enough data. Do not call any more tools, giv
            "from what you have found, in the language of their last message. If something was not found, say so.")
 
 
+def _blank(m):
+    """An answer that never came (error, stop): nothing in it for the model."""
+    return m["role"] == "assistant" and not (m.get("content") or "").strip() and not m.get("tool_calls")
+
+
 async def _until_cancel(coro, cancel):
     """Runs coro, but returns (False, None) the moment the user presses stop."""
     task = asyncio.ensure_future(coro)
@@ -140,7 +145,7 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
     for rnd in range(rounds):
         final = wrap_up or rnd == rounds - 1
         sysmsg = system_prompt(s) + ("\n\n" + WRAP_UP if final else "")
-        msgs = [{"role": "system", "content": sysmsg}] + chat["messages"]
+        msgs = [{"role": "system", "content": sysmsg}] + [m for m in chat["messages"] if not _blank(m)]
         a = {"role": "assistant", "content": "", "tool_calls": []}
         chat["messages"].append(a)
         emit({"type": "assistant_start"})
@@ -165,12 +170,17 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
         try:
             finished, _ = await _until_cancel(consume(), cancel)
         except Exception as e:
-            emit({"type": "error", "text": providers.friendly_error(e, s)})
+            a.pop("tool_calls")
+            a["error"] = providers.friendly_error(e, s)  # kept in the chat: otherwise it reopens with no answer and no reason
+            emit({"type": "error", "text": a["error"]})
             return
         a["tool_calls"] = a["tool_calls"][:MAX_CALLS_PER_ROUND]
         if not a["tool_calls"]:
             a.pop("tool_calls")
-        if not finished or cancel.is_set() or not a.get("tool_calls"):
+        if not finished or cancel.is_set():
+            a.pop("tool_calls", None)  # they will not run
+            return
+        if not a.get("tool_calls"):
             return
 
         shown = False  # a picture or video is in the chat: the answer is complete

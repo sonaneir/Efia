@@ -6,7 +6,9 @@
     const codes = [];
     s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     s = esc(s)
-      .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, '<img alt="$1" src="$2">')
+      // through a proxy or Tor a picture from the web stays a link: loading it here would go past the proxy and show the user's IP
+      .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, (_, alt, src) => window.noRemoteImages
+        ? `<a href="${src}" target="_blank" rel="noopener">${alt || src}</a>` : `<img alt="${alt}" src="${src}">`)
       .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
       .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -20,6 +22,38 @@
     const head = cells(lines[0]).map(c => `<th>${c}</th>`).join("");
     const body = lines.slice(2).map(l => `<tr>${cells(l).map(c => `<td>${c}</td>`).join("")}</tr>`).join("");
     return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  // A list with everything that belongs to it: nested lists, code and paragraphs inside items, blank lines between items.
+  const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)/, width = s => s.replace(/\t/g, "    ").length;
+  function list(lines, i, out) {
+    const first = lines[i].match(ITEM), base = width(first[1]), ordered = /\d/.test(first[2]), items = [];
+    while (i < lines.length) {
+      const m = lines[i].match(ITEM), ind = width(lines[i].match(/^\s*/)[0]);
+      if (m && width(m[1]) < base + 2) {
+        if (/\d/.test(m[2]) !== ordered || width(m[1]) < base - 1) break;
+        items.push({ text: m[3], rest: [] }); i++;
+      } else if (!lines[i].trim()) {  // a blank line: the list goes on only if the next text belongs to it
+        let j = i; while (j < lines.length && !lines[j].trim()) j++;
+        const n = lines[j]?.match(ITEM);
+        if (j === lines.length || !(n && /\d/.test(n[2]) === ordered && width(n[1]) >= base - 1 || width(lines[j].match(/^\s*/)[0]) >= base + 2)) break;
+        items.at(-1).rest.push(""); i++;
+      } else if (ind >= base + 2) {
+        const it = items.at(-1), fence = lines[i].match(/^\s*```/);
+        it.rest.push(lines[i++]);
+        if (fence) { while (i < lines.length && !/^\s*```/.test(lines[i])) it.rest.push(lines[i++]); if (i < lines.length) it.rest.push(lines[i++]); }
+      } else break;
+    }
+    const html = items.map(({ text, rest }) => {
+      while (rest.length && rest[0].trim() && !ITEM.test(rest[0]) && !/^\s*(```|>|\|)/.test(rest[0])) text += " " + rest.shift().trim();
+      while (rest.length && !rest.at(-1).trim()) rest.pop();
+      const cut = Math.min(...rest.filter(x => x.trim()).map(x => x.match(/^\s*/)[0].length));
+      const box = text.match(/^\[([ xX])\]\s+(.*)/);
+      return `<li>${box ? (box[1] === " " ? "☐ " : "☑ ") + inline(box[2]) : inline(text)}${rest.length ? window.renderMarkdown(rest.map(x => x.slice(cut)).join("\n")) : ""}</li>`;
+    }).join("");
+    const start = ordered ? parseInt(first[2]) : 1;
+    out.push(ordered ? `<ol${start !== 1 ? ` start="${start}"` : ""}>${html}</ol>` : `<ul>${html}</ul>`);
+    return i;
   }
 
   window.renderMarkdown = function (src) {
@@ -50,16 +84,7 @@
       }
       const li = l.match(/^\s*([-*+]|\d+[.)])\s+(.*)/);
       if (li) {
-        const ordered = /\d/.test(li[1]);
-        const items = [];
-        while (i < lines.length) {
-          const m = lines[i].match(/^\s*([-*+]|\d+[.)])\s+(.*)/);
-          if (m) { items.push(m[2]); i++; }
-          else if (/^\s{2,}\S/.test(lines[i]) && items.length) { items[items.length - 1] += " " + lines[i].trim(); i++; }
-          else break;
-        }
-        const tag = ordered ? "ol" : "ul";
-        out.push(`<${tag}>${items.map(x => `<li>${inline(x)}</li>`).join("")}</${tag}>`);
+        i = list(lines, i, out);
         continue;
       }
       if (!l.trim()) { i++; continue; }

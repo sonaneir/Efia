@@ -1,17 +1,18 @@
 """HTTP API + static UI."""
 import asyncio
 import json
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, media, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor
-from .config import (CHATS, MCP_FILE, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
-                     save_settings)
+from . import agent, catalog, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor
+from .config import (CHATS, MCP_FILE, MCP_SERVERS, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
+                     save_settings, write_text)
 from .mcp_manager import manager
 
 STATIC = ROOT / "static"
@@ -37,12 +38,30 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 
+KEY = secrets.token_urlsafe(24)  # new on every start, given only to our own page
+
+
 @app.middleware("http")
-async def no_cache(request, call_next):
+async def guard(request, call_next):
+    """Only Efia's page may use the API. Without this any website open in the browser could send commands to this port
+    (and MCP settings can start programs), and the model could read the settings with fetch_url."""
+    host = request.headers.get("host", "")
+    name, _, port = host.rpartition(":")
+    path, cookie = request.url.path, f"efia_{port}"
+    if name not in ("127.0.0.1", "localhost"):  # a foreign domain pointed at this computer
+        return JSONResponse({"detail": "forbidden"}, 403)
+    if path.startswith("/api/"):
+        origin = request.headers.get("origin")
+        if not secrets.compare_digest(request.cookies.get(cookie, ""), KEY) or origin and origin != f"http://{host}":
+            return JSONResponse({"detail": "Страница устарела: обновите её"}, 403)
     resp = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static"):
+    if path == "/" or path.startswith("/static"):
         resp.headers["Cache-Control"] = "no-cache"
+    if path == "/":
+        resp.set_cookie(cookie, KEY, httponly=True, samesite="strict")
     return resp
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -162,7 +181,7 @@ async def models():
         errors.append(f"Ollama: {type(local).__name__}: {local}")
     else:
         out += [{"id": m["name"], "source": "local", "summary": m["summary"], "tags": m["tags"],
-                 "params": m["params"], "size": m["size"], "same_as": m.get("same_as")} for m in local]
+                 "params": m["params"], "size": m["size"], "vision": m["vision"], "same_as": m.get("same_as")} for m in local]
     from .model_traits import describe
     for p, found in api:
         if isinstance(found, Exception):
@@ -278,7 +297,8 @@ async def ollama_maintenance():
 # ---------------------------------------------------------------- MCP / skills
 @app.get("/api/mcp")
 def mcp_status():
-    return {"config": load_mcp_config(), "path": str(MCP_FILE), "servers": manager.status()}
+    cfg = load_mcp_config()
+    return {"error": cfg.pop("error", None), "config": cfg, "path": str(MCP_FILE), "servers": manager.status()}
 
 
 @app.post("/api/mcp")
@@ -287,6 +307,43 @@ async def mcp_save(req: Request):
         save_mcp_config(await req.json())
     except Exception as e:
         raise HTTPException(400, str(e))
+    await manager.reload()
+    return mcp_status()
+
+
+@app.post("/api/mcp/new")
+async def mcp_new(req: Request):
+    """A server of the user's own, from a template."""
+    try:
+        name = mcp_manager.create_own((await req.json()).get("name", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await manager.reload()
+    return {**mcp_status(), "name": name}
+
+
+def _code(name):
+    p = mcp_manager.code_path(name)
+    if not p:
+        raise HTTPException(404, "Сервер не найден")
+    return p
+
+
+@app.get("/api/mcp/code/{name}")
+def mcp_code(name: str):
+    p = _code(name)
+    return {"code": p.read_text("utf-8") if p.exists() else mcp_manager.TEMPLATE.replace("NAME", name), "path": str(p)}
+
+
+@app.post("/api/mcp/code/{name}")
+async def mcp_code_save(name: str, req: Request):
+    p, code = _code(name), (await req.json()).get("code", "")
+    try:
+        compile(code, p.name, "exec")
+    except (SyntaxError, ValueError) as e:
+        raise HTTPException(400, f"Ошибка в коде, строка {getattr(e, 'lineno', None) or '?'}: {getattr(e, 'msg', e)}")
+    MCP_SERVERS.mkdir(parents=True, exist_ok=True)
+    write_text(p, code)
     await manager.reload()
     return mcp_status()
 
@@ -359,7 +416,7 @@ def _load(cid):
 
 
 def _write(chat):
-    _path(chat["id"]).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+    write_text(_path(chat["id"]), json.dumps(chat, ensure_ascii=False))
 
 
 def _save(chat):
@@ -431,6 +488,10 @@ def export_chat(cid: str):
     for m in c["messages"]:
         if m["role"] == "user":
             lines += [f"## {you}", "", m.get("content") or "", ""]
+            seen = [v["name"] for v in m.get("videos") or []]
+            pics = len(m.get("images") or []) - sum(len(v["times"]) for v in m.get("videos") or [])
+            if seen or pics:
+                lines += ["*[" + ", ".join(seen + ([f"{pics} image(s)"] if pics else [])) + "]*", ""]
         elif m.get("media"):
             lines += [f"![{m['media']['type']}]({(media.OUT / m['media']['file']).as_uri()})", ""]
         elif m["role"] == "assistant" and (m.get("content") or "").strip():
@@ -455,7 +516,7 @@ async def open_folder(req: Request):
     import sys
     from pathlib import Path
     p = Path((await req.json()).get("path", ""))
-    if p.exists() and p.parent == Path.home() / "Downloads":
+    if p.exists() and p.parent in (Path.home() / "Downloads", MCP_SERVERS, SKILLS):
         cmd = {"win32": ["explorer", "/select,", str(p)], "darwin": ["open", "-R", str(p)]}
         subprocess.Popen(cmd.get(sys.platform, ["xdg-open", str(p.parent)]))
     return {"ok": True}
@@ -474,7 +535,7 @@ async def edit_chat(cid: str, req: Request):
         chat["renamed"] = True
     if "pinned" in b:
         chat["pinned"] = time.time() if b["pinned"] else 0
-    _path(cid).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+    _write(chat)
     return {"ok": True}
 
 
@@ -491,7 +552,9 @@ def get_chat(cid: str):
 
 
 @app.delete("/api/chats/{cid}")
-def del_chat(cid: str):
+async def del_chat(cid: str):  # async: an asyncio.Event may only be set from the event loop
+    if cid in running:
+        running[cid].set()
     try:
         media_tools.delete_files(_load(cid)["messages"])
     except Exception:
@@ -523,6 +586,8 @@ async def send(cid: str, req: Request):
     global title_task
     body = await req.json()
     chat = _load(cid)
+    if cid in running:
+        raise HTTPException(409, "Дождитесь конца ответа")
     if title_task and not title_task.done():
         title_task.cancel()  # the user's message goes first; the title is made after the next answer
     direct = body.get("direct")
@@ -542,13 +607,24 @@ async def send(cid: str, req: Request):
     if direct:
         pass
     elif body.get("regenerate"):
-        # drop everything after the last user message
-        while chat["messages"] and chat["messages"][-1]["role"] != "user":
-            media_tools.delete_files([chat["messages"].pop()])
+        # answer the k-th message of the user again (by default the last): everything after it is dropped,
+        # except the skills the user called with it
+        users = [i for i, m in enumerate(chat["messages"]) if m["role"] == "user"]
+        if not users:
+            raise HTTPException(400, "В чате нет вопроса")
+        k = body.get("regenerate_user")
+        end = users[k if isinstance(k, int) and 0 <= k < len(users) else -1] + 1
+        msgs = chat["messages"]
+        while end + 1 < len(msgs) and (msgs[end].get("tool_calls") or [{}])[0].get("id", "").startswith("call_skill_"):
+            end += 2
+        media_tools.delete_files(msgs[end:])
+        del msgs[end:]
     else:
         msg = {"role": "user", "content": body.get("content", "")}
         if body.get("images"):
             msg["images"] = body["images"]
+            if body.get("videos"):  # [{name, duration, start, times}]: which of the images are frames of a video
+                msg["videos"] = body["videos"]
         chat["messages"].append(msg)
         # skills the user called with /name (or named): load them up front, like Claude does,
         # recorded as a normal use_skill step so the chat shows it and the model sees it

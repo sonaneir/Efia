@@ -1,12 +1,14 @@
 const $ = s => document.querySelector(s);
 const api = async (url, opts = {}) => {
   const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) throw new Error(errorText(await r.text()) || r.statusText);
   return r.json();
 };
+// the server answers {"detail": "…"}: show only the text
+const errorText = raw => { try { const d = JSON.parse(raw).detail; return typeof d === "string" ? d : raw; } catch { return raw; } };
 const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-let settings = {}, currentId = null, streaming = false, pendingImages = [], pickedSkills = [], skillList = [];
+let settings = {}, currentId = null, streaming = false, pending = [], pickedSkills = [], skillList = [];
 const TOOL_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Чтение веб-страниц", list_dir: "Просмотр папок",
   read_file: "Чтение файлов", write_file: "Запись файлов", run_command: "Команды оболочки ⚠",
@@ -75,7 +77,8 @@ $("#chatMenu").onclick = async e => {
   if (b.dataset.cm === "delete") {
     if (!(await uiConfirm("Удалить чат?", "История этого чата исчезнет навсегда.", "Удалить"))) return;
     await api(`/api/chats/${id}`, { method: "DELETE" });
-    if (id === currentId) { currentId = null; renderChat({ messages: [] }); }
+    if (id === currentId) {
+      queue = []; renderQueue(); renderCtx(null); currentId = null; renderChat({ messages: [] }); }
     loadChats();
   }
 };
@@ -92,10 +95,10 @@ function renameChat(id) {
     if (save && v && v !== old) await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title: v }) });
     loadChats();
   };
-  inp.onkeydown = ev => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); };
+  inp.onkeydown = ev => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") { ev.preventDefault(); finish(false); } };
   inp.onblur = () => finish(true);
 }
-$("#newChat").onclick = () => { if (streaming) return; currentId = null; renderCtx(null); renderChat({ messages: [] }); selectDefaultModel(); loadChats(); $("#input").focus(); };
+$("#newChat").onclick = () => { if (streaming) return toast("Дождитесь конца ответа"); currentId = null; renderCtx(null); renderChat({ messages: [] }); selectDefaultModel(); loadChats(); $("#input").focus(); };
 
 // switching chats/models: the previous model leaves RAM/VRAM, the new one warms up (after a short pause,
 // so flicking through chats doesn't reload anything)
@@ -110,9 +113,12 @@ function activateModel(name) {
   }, 1500);
 }
 async function openChat(id) {
-  if (streaming) return;
+  if (id === currentId && document.querySelector("#messages .msg")) return;
+  if (streaming) return toast("Дождитесь конца ответа");
   currentId = id;
-  const chat = await api(`/api/chats/${id}`);
+  let chat;
+  try { chat = await api(`/api/chats/${id}`); } catch (e) { toast(e.message, "err"); return loadChats(); }
+  if (currentId !== id) return;  // another chat was clicked meanwhile
   renderChat(chat); renderCtx(chat.usage);
   if (chat.model && [...$("#modelSelect").options].some(o => o.value === chat.model)) $("#modelSelect").value = chat.model;
   activateModel($("#modelSelect").value);
@@ -134,6 +140,7 @@ function renderChat(chat) {
         let args = {}; try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
         cards[tc.id] = addToolCard(block, tc.function.name, args);
       }
+      if (m.error) addError(block, m.error);
       if (m.content) { const t = textEl(block); t.dataset.raw = m.content; t.innerHTML = renderMarkdown(m.content); }
       if (m.meta) addActions(block, m.meta);
     } else if (m.role === "tool" && cards[m.tool_call_id]) { finishToolCard(cards[m.tool_call_id], m.content); addMedia(block, m, cards[m.tool_call_id].call); }
@@ -146,6 +153,7 @@ const SUGGESTIONS = [
   { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", text: "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон" },
   { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", text: "Используя скилл web-research, сравни Ollama и LM Studio" },
 ];
+function addError(block, text) { const e = document.createElement("div"); e.className = "error"; e.textContent = text; block.append(e); }
 const emptyEl = () => {
   const d = document.createElement("div"); d.className = "empty"; d.id = "empty";
   d.innerHTML = `<h1>Чем помочь?</h1>
@@ -186,13 +194,17 @@ function toast(text, kind = "") {
   setTimeout(() => t.classList.add("out"), 3200); setTimeout(() => t.remove(), 3600);
 }
 function userEl(m) {
-  const d = document.createElement("div"); d.className = "msg user";
+  const d = document.createElement("div"); d.className = "msg user"; d.msg = m;
   d.dataset.raw = m.content || "";
-  d.innerHTML = (m.images || []).map(src => `<img class="thumb" src="${src}">`).join("") +
-    `<div class="bubble">${escapeHtml(m.content || "")}</div>` +
+  const videos = m.videos || [], frame = i => videos.some(v => i >= v.start && i < v.start + v.times.length);
+  d.innerHTML = (m.images || []).map((src, i) => frame(i) ? "" : `<img class="thumb" src="${src}" title="Открыть крупно">`).join("") +
+    videos.map(v => `<span class="thumb-video" title="${escapeHtml(v.name)}"><img src="${m.images[v.start]}"><i>▶ ${fmtClock(v.duration)}</i></span>`).join("") +
+    `<div class="bubble" ${m.content ? "" : "hidden"}>${escapeHtml(m.content || "")}</div>` +
     `<div class="u-actions"><button class="ghost small" data-u="copy">Копировать</button><button class="ghost small" data-u="edit">Изменить</button></div>`;
   return d;
 }
+const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+$("#messages").addEventListener("click", e => { if (e.target.matches("img.thumb")) { $("#viewer img").src = e.target.src; $("#viewer").showModal(); } });
 // edit a sent message, like in Claude: the chat continues from the edited message
 $("#messages").addEventListener("click", e => {
   const b = e.target.closest("[data-u]"); if (!b) return;
@@ -207,12 +219,12 @@ $("#messages").addEventListener("click", e => {
   const ta = box.querySelector("textarea"); ta.value = msg.dataset.raw;
   msg.append(box); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   ta.style.height = Math.min(320, ta.scrollHeight + 4) + "px";
-  const close = () => { box.remove(); bubble.hidden = acts.hidden = false; msg.classList.remove("editing"); };
+  const close = () => { box.remove(); bubble.hidden = !msg.dataset.raw; acts.hidden = false; msg.classList.remove("editing"); };
   const save = () => {
     const text = ta.value.trim(); if (!text) return;
     const k = [...document.querySelectorAll("#messages .msg.user")].indexOf(msg);
     let n = msg; while (n) { const next = n.nextElementSibling; n.remove(); n = next; }  // this message and everything after it
-    send(text, false, { editUser: k });
+    send(text, false, { editUser: k, images: msg.msg.images, videos: msg.msg.videos });  // what was attached stays
   };
   box.onclick = ev => { const a = ev.target.dataset.e; if (a === "cancel") close(); if (a === "save") save(); };
   ta.onkeydown = ev => {
@@ -333,8 +345,8 @@ async function send(content, regenerate = false, opts = {}) {
     try { currentId = (await api("/api/chats", { method: "POST" })).id; }
     catch (e) { setStreaming(false); toast(String(e.message || e), "err"); return; }
   }
-  const images = opts.images || [];
-  if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
+  const images = opts.images || [], videos = opts.videos || [];
+  if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images, videos })); scrollDown(true); }
 
   let seconds = null, tps = null, by = model;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
@@ -345,9 +357,9 @@ async function send(content, regenerate = false, opts = {}) {
   try {
     const r = await fetch(`/api/chats/${currentId}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
+      body: JSON.stringify({ content, images, videos, model, regenerate, regenerate_user: opts.regenUser, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
     });
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw new Error(errorText(await r.text()));
     loadChats();  // the chat is saved by now: show it in the list at once, not after the answer
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
@@ -377,16 +389,14 @@ async function send(content, regenerate = false, opts = {}) {
             if (text) { flush(); text = null; }
             cards[ev.id] = addToolCard(block, ev.name, ev.args); scrollDown(); break;
           case "tool_end": finishToolCard(cards[ev.id], ev.result); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
-          case "error": {
-            const e = document.createElement("div"); e.className = "error"; e.textContent = ev.text; block.append(e); break;
-          }
+          case "error": addError(block, ev.text); break;
           case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
           case "usage": renderCtx(ev); break;
         }
       }
     }
   } catch (err) {
-    const e = document.createElement("div"); e.className = "error"; e.textContent = String(err.message || err); block.append(e);
+    addError(block, String(err.message || err));
   } finally {
     live.stop();
     if (renderTimer) clearTimeout(renderTimer);
@@ -450,7 +460,14 @@ function addActions(block, meta = {}) {
   bar.onclick = e => {
     const a = e.target.dataset.a;
     if (a === "copy") copyText([...block.querySelectorAll(".text")].map(t => t.dataset.raw).join("\n\n")).then(ok => copiedFeedback(e.target, ok, "Копировать"));
-    if (a === "regen") { block.remove(); send("", true); }
+    if (a === "regen") {
+      if (streaming) return toast("Дождитесь конца ответа");
+      // the question above this answer is asked again; whatever came after it goes away, as with editing
+      const all = [...document.querySelectorAll("#messages .msg")], before = all.slice(0, all.indexOf(block)).filter(x => x.matches(".user"));
+      const k = before.length - 1, from = before[k];
+      while (from?.nextElementSibling) from.nextElementSibling.remove();
+      send("", true, { regenUser: k });
+    }
   };
   block.append(bar);
 }
@@ -490,16 +507,21 @@ $("#stopBtn").onclick = stopAnswer;
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !streaming || e.defaultPrevented) return;
   if (document.querySelector("dialog[open]") || document.querySelector("#chatMenu:not([hidden]), #modelMenu:not([hidden]), #slashMenu:not([hidden])")) return;
-  if (e.target.closest?.(".rename")) return;
+  if (e.target.closest?.(".chat-rename, .u-edit")) return;
   stopAnswer();
 });
 
 $("#composer").addEventListener("submit", e => {
   e.preventDefault();
   const v = $("#input").value.trim();
-  if (!v && !pendingImages.length) return;
-  const item = { content: v, images: pendingImages, skills: pickedSkills.splice(0) };
-  pendingImages = []; renderAttachments(); renderSkillChips();
+  if (attaching) return toast("Подождите, файл ещё готовится");
+  if (!v && !pending.length) return;
+  const item = { content: v, images: [], videos: [], skills: pickedSkills.splice(0) };
+  for (const p of pending) {
+    if (p.times) item.videos.push({ name: p.name, duration: p.duration, start: item.images.length, times: p.times });
+    item.images.push(...(p.frames || [p.src]));
+  }
+  pending = []; renderAttachments(); renderSkillChips();
   $("#input").value = ""; autosize();
   if (streaming) { queue.push(item); renderQueue(); return; }  // like Claude: it waits its turn
   send(item.content, false, item);
@@ -509,7 +531,7 @@ $("#composer").addEventListener("submit", e => {
 let queue = [];
 function renderQueue() {
   $("#queue").innerHTML = queue.map((q, i) => `
-    <div class="q-item"><span class="q-label">В очереди</span><span class="q-text">${escapeHtml(q.content || "(картинка)")}</span>
+    <div class="q-item"><span class="q-label">В очереди</span><span class="q-text">${escapeHtml(q.content || (q.videos?.length ? "(видео)" : "(картинка)"))}</span>
       <button type="button" class="ghost small" data-q="now" data-i="${i}" title="Остановить текущий ответ и отправить это">Отправить сейчас</button>
       <button type="button" class="q-x" data-q="del" data-i="${i}" title="Убрать из очереди">×</button></div>`).join("");
 }
@@ -530,21 +552,88 @@ $("#input").addEventListener("keydown", e => {
 const autosize = () => { const t = $("#input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 260) + "px"; };
 $("#input").addEventListener("input", autosize);
 
-// images: picker + paste
-function addImageFiles(files) {
+// ------------------------------------------------------------------ attachments: button, paste, drag and drop
+const MAX_SIDE = 1568, FRAME_SIDE = 640, MAX_FRAMES = 16;  // larger pictures only cost time and context
+let attaching = 0;
+function shrink(el, w, h, side, type = "image/jpeg") {
+  const k = Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext("2d");
+  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
+  g.drawImage(el, 0, 0, c.width, c.height);
+  return c.toDataURL(type, .9);
+}
+const once = (el, ok, ms = 15000) => new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error("timeout")), ms);
+  el.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true });
+  el.addEventListener("error", () => { clearTimeout(t); rej(new Error("format")); }, { once: true });
+});
+async function readImage(url, f) {
+  const img = new Image(), ready = once(img, "load"); img.src = url; await ready;
+  const w = img.naturalWidth || 1024, h = img.naturalHeight || 1024;
+  return { src: shrink(img, w, h, MAX_SIDE, f.type === "image/png" && f.size < 3e6 ? "image/png" : "image/jpeg") };
+}
+// models look at pictures, not at video files: take frames evenly over the whole clip
+async function readVideo(url, f) {
+  const v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.playsInline = true;
+  const ready = once(v, "loadeddata"); v.src = url; await ready;
+  if (!isFinite(v.duration)) {  // clips recorded in a browser don't know their length until seeked to the end
+    const end = once(v, "seeked"); v.currentTime = 1e7; await end;
+  }
+  const duration = isFinite(v.duration) ? v.duration : v.currentTime, n = Math.max(2, Math.min(MAX_FRAMES, Math.ceil(duration)));
+  if (!v.videoWidth) throw new Error("format");
+  const frames = [], times = [];
+  for (let i = 0; i < n; i++) {
+    const at = duration * (i + .5) / n, seeked = once(v, "seeked");
+    v.currentTime = at; await seeked;
+    frames.push(shrink(v, v.videoWidth, v.videoHeight, FRAME_SIDE)); times.push(+at.toFixed(1));
+  }
+  v.removeAttribute("src"); v.load();
+  return { name: f.name, duration: +duration.toFixed(1), frames, times, src: frames[0] };
+}
+async function attachFiles(files) {
   for (const f of files) {
-    if (!f.type.startsWith("image/")) continue;
-    const rd = new FileReader();
-    rd.onload = () => { pendingImages.push(rd.result); renderAttachments(); };
-    rd.readAsDataURL(f);
+    const video = f.type.startsWith("video/") || /\.(mkv|mov|avi|m4v)$/i.test(f.name);
+    if (!video && !f.type.startsWith("image/")) { toast("Можно прикрепить картинки и видео", "err"); continue; }
+    const url = URL.createObjectURL(f);
+    attaching++; renderAttachments();
+    try { pending.push(await (video ? readVideo : readImage)(url, f)); }
+    catch { toast(`Не удалось открыть файл ${f.name}: этот формат не поддерживается`, "err"); }
+    finally { URL.revokeObjectURL(url); attaching--; renderAttachments(); }
   }
 }
-$("#fileInput").onchange = e => { addImageFiles(e.target.files); e.target.value = ""; };
-$("#input").addEventListener("paste", e => addImageFiles([...e.clipboardData.files]));
+$("#fileInput").onchange = e => { const files = [...e.target.files]; e.target.value = ""; attachFiles(files); };
+$("#input").addEventListener("paste", e => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); attachFiles(files); } });
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.toggle("dropping", !document.querySelector("dialog[open]")); } });
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+window.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); document.body.classList.remove("dropping");
+  const files = [...e.dataTransfer.files];
+  if (!document.querySelector("dialog[open]")) { attachFiles(files); $("#input").focus(); }
+  else if (!$("[data-pane=skills]").hidden) files.forEach(importSkill);
+});
 function renderAttachments() {
-  $("#attachments").innerHTML = pendingImages.map((src, i) => `<span class="att"><img src="${src}"><button data-i="${i}">×</button></span>`).join("");
+  $("#attachments").innerHTML = pending.map((p, i) => `<span class="att" title="${escapeHtml(p.name || "")}"><img src="${p.src}">${p.times ? `<i>▶ ${fmtClock(p.duration)}</i>` : ""}<button type="button" data-i="${i}" title="Убрать">×</button></span>`).join("") +
+    (attaching ? '<span class="att busy"><span class="live-spin"></span></span>' : "");
+  renderVisionHint();
 }
-$("#attachments").onclick = e => { if (e.target.dataset.i) { pendingImages.splice(+e.target.dataset.i, 1); renderAttachments(); } };
+// the chosen model is blind: say so before the question is sent, not after
+function renderVisionHint() {
+  const box = $("#visionHint"), cur = $("#modelSelect").value, blind = pending.length && modelInfo[cur]?.vision === false;
+  box.hidden = !blind; if (!blind) return;
+  const other = Object.values(modelInfo).filter(m => m.vision && !m.same_as).sort((a, b) => b.size - a.size)[0];
+  box.innerHTML = `<span>Эта модель не видит картинки</span>` + (other
+    ? `<button type="button" class="small" data-see="${escapeHtml(other.id)}">Переключить на ${escapeHtml(prettyModel(other.id).title)}</button>`
+    : `<button type="button" class="small" data-see="">Выбрать модель, которая видит</button>`);
+}
+$("#visionHint").onclick = e => {
+  const b = e.target.closest("[data-see]"); if (!b) return;
+  if (!b.dataset.see) return openModelsTab();
+  $("#modelSelect").value = b.dataset.see; activateModel(b.dataset.see);
+};
+$("#attachments").onclick = e => { if (e.target.dataset.i) { pending.splice(+e.target.dataset.i, 1); renderAttachments(); } };
 
 // ------------------------------------------------------------------ models
 let modelRetry = 0;
@@ -561,6 +650,7 @@ async function loadModels() {
   modelRetry = models.length ? 0 : modelRetry;
   $("#modelBtn").classList.remove("loading");
   const sel = $("#modelSelect"), prev = sel.value, ids = models.map(m => m.id);
+  for (const k in modelInfo) delete modelInfo[k];
   for (const m of models) modelInfo[m.id] = m;
   sel.innerHTML = models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}</option>`).join("") || `<option value="">— нет моделей —</option>`;
   if (currentId && ids.includes(prev)) sel.value = prev;  // keep this chat's choice
@@ -584,6 +674,7 @@ function syncModelBtn() {
   $("#modelBtnSrc").textContent = !v ? "" : modelInfo[v]?.source === "api" ? "API" : modelInfo[v]?.source === "server" ? modelInfo[v].provider : "локальная";
   $("#modelBtn").title = v || "";
   $("#modelBtn .model-dot").classList.toggle("off", !v);
+  renderVisionHint();
 }
 {
   const sel = $("#modelSelect"), d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
@@ -640,7 +731,7 @@ $("#modelMenu").onclick = e => {
   $("#modelSelect").value = it.dataset.model; closeModelMenu(); activateModel(it.dataset.model);
 };
 document.addEventListener("click", e => { if (!e.target.closest(".model-pill")) closeModelMenu(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModelMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeModelMenu(); closeChatMenu(); } });
 
 // the header picker chooses the model for this chat; the default is set in Settings → Models
 function selectDefaultModel() {
@@ -661,6 +752,7 @@ const QUICK_TOOLS = [
 ];
 function renderToolBadges() {
   const t = settings.tools || {};
+  window.noRemoteImages = !!settings.proxy;
   $("#toolBadges").innerHTML = QUICK_TOOLS.map(([k, label, icon, group]) => {
     const on = (group || [k]).some(x => t[x]);
     return `<button type="button" class="qtool ${on ? "on" : ""}" data-k="${k}" title="${on ? "Модель использует сама, когда нужно. Нажмите, чтобы выключить" : "Выключено. Нажмите, чтобы включить"}">
@@ -703,11 +795,6 @@ $("#proxyCheck").onclick = async () => {
   out.className = d.proxied ? "ok" : "hint";
   out.textContent = (d.proxied ? "Сайты видят IP: " : "Без прокси сайты видят ваш IP: ") + d.ip + (d.tor ? " · через Tor ✓" : "");
 };
-function renderToolBadgesOld() {
-  const on = Object.entries(settings.tools || {}).filter(([, v]) => v).map(([k]) => k);
-  $("#toolBadges").innerHTML = on.map(t => `<span class="badge">${t}</span>`).join("");
-}
-
 // ------------------------------------------------------------------ settings dialog
 const dlg = $("#settings");
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
@@ -876,24 +963,96 @@ $("#saveSettings").onclick = async () => {
   applyLangSetting(settings.language);
 };
 
-async function loadMcp() {
-  const d = await api("/api/mcp");
+let mcp = { config: { mcpServers: {} }, servers: [] }, mcpEdit = null;
+async function loadMcp() { showMcp(await api("/api/mcp")); mcpForm(null); }
+function showMcp(d) {
+  mcp = d;
   $("#mcpPath").textContent = d.path;
   $("#mcpConfig").value = JSON.stringify(d.config, null, 2);
-  renderMcpStatus(d.servers);
+  const label = { connected: "подключён", error: "ошибка", off: "выключен", starting: "подключается", stopped: "остановлен" };
+  $("#mcpStatus").innerHTML = (d.error ? `<p class="err">${escapeHtml(d.error)}</p>` : "") + (d.servers.map(s => `
+    <div class="mcp is-${s.status}" data-name="${escapeHtml(s.name)}">
+      <div class="m-main"><b>${escapeHtml(s.name)}</b> <span class="m-state">${label[s.status] || s.status}</span>
+        <div class="m-meta brief">${escapeHtml(s.where)}</div>
+        ${s.error ? `<div class="err">${escapeHtml(s.error)}</div>` : ""}
+        ${s.tools.length ? `<details><summary>Инструментов: ${s.tools.length}</summary>${s.tools.map(x => `<p><code>${escapeHtml(x.name)}</code> <span class="brief">${escapeHtml(x.description)}</span></p>`).join("")}</details>` : ""}</div>
+      <button type="button" class="ghost small" data-mcp="${s.own ? "code" : "edit"}">${s.own ? "Код" : "Изменить"}</button>
+      <button type="button" class="ghost small danger-text" data-mcp="delete">Удалить</button>
+      <label class="switch" title="${s.disabled ? "Выключен" : "Включён"}"><input type="checkbox" data-mcp="toggle" ${s.disabled ? "" : "checked"}><span></span></label>
+    </div>`).join("") || `<p class="hint">Серверов пока нет. Подключите готовый или создайте свой.</p>`);
 }
-function renderMcpStatus(servers) {
-  $("#mcpStatus").innerHTML = servers.length ? servers.map(s => `
-    <div class="mcp ${s.status}"><b>${escapeHtml(s.name)}</b> — ${s.status}${s.error ? `: <span class="err">${escapeHtml(s.error)}</span>` : ""}
-    ${s.tools.length ? `<div class="hint">${s.tools.map(escapeHtml).join(", ")}</div>` : ""}</div>`).join("")
-    : `<p class="hint">Серверов нет. Пример:<br><code>{"mcpServers": {"fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/me/Documents"]}}}</code></p>`;
+// which form is open: null (the list), "server" (command or address), "new" (name of an own server), "code"
+function mcpForm(kind, title = "") {
+  $("#mcpList").hidden = !!kind;
+  for (const k of ["server", "new", "code"]) $(`#mcp-${k}`).hidden = k !== kind;
+  if (kind) { const f = $(`#mcp-${kind}`); if (title) f.querySelector(".src-title").textContent = title; f.querySelector("input, textarea").focus(); }
 }
+async function saveMcp(config) {
+  const busy = $("#mcpBusy"); busy.hidden = false;
+  try { showMcp(await api("/api/mcp", { method: "POST", body: JSON.stringify(config) })); return true; }
+  catch (e) { toast(e.message, "err"); return false; }
+  finally { busy.hidden = true; }
+}
+// "npx -y pkg \"C:/My files\"" -> ["npx", "-y", "pkg", "C:/My files"]; backslashes stay: Windows paths
+const splitCommand = t => [...t.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3]);
+const joinCommand = c => [c.command, ...(c.args || [])].map(x => /\s/.test(x) || x === "" ? `"${x}"` : x).join(" ");
+const pairs = (o, sep) => Object.entries(o || {}).map(([k, v]) => k + sep + v).join("\n");
+$("#mcpAdd").onclick = () => { mcpEdit = null; for (const id of ["mcName", "mcWhere", "mcVars"]) $("#" + id).value = ""; mcpForm("server", "Новый сервер"); };
+$("#mcpNew").onclick = () => { $("#mcNewName").value = ""; mcpForm("new"); };
+document.querySelectorAll("[data-mcp-back]").forEach(b => b.onclick = () => mcpForm(null));
+$("#mcSave").onclick = async () => {
+  const name = $("#mcName").value.trim(), where = $("#mcWhere").value.trim();
+  if (!name || !where) return toast("Заполните имя и команду или адрес", "err");
+  const all = { ...mcp.config.mcpServers }, old = mcpEdit ? all[mcpEdit] : {};
+  if (name !== mcpEdit && all[name]) return toast(`Сервер «${name}» уже есть`, "err");
+  const url = /^https?:\/\//i.test(where), vars = {};
+  for (const line of $("#mcVars").value.split("\n")) { const m = line.match(/^\s*([\w-]+)\s*[=:]\s*(.*)$/); if (m) vars[m[1]] = m[2].trim(); }
+  const { command, args, env, url: _u, headers, ...rest } = old;  // other fields of a server stay as they were
+  const c = url ? { ...rest, url: where } : { ...rest, command: splitCommand(where)[0], args: splitCommand(where).slice(1) };
+  if (Object.keys(vars).length) c[url ? "headers" : "env"] = vars;
+  const next = {}; for (const k in all) if (k !== mcpEdit) next[k] = all[k]; else next[name] = c;
+  next[name] = c;
+  if (await saveMcp({ ...mcp.config, mcpServers: next })) mcpForm(null);
+};
+$("#mcCreate").onclick = async () => {
+  try { const d = await api("/api/mcp/new", { method: "POST", body: JSON.stringify({ name: $("#mcNewName").value }) }); showMcp(d); openMcpCode(d.name); }
+  catch (e) { toast(e.message, "err"); }
+};
+async function openMcpCode(name) {
+  const d = await api(`/api/mcp/code/${encodeURIComponent(name)}`);
+  mcpEdit = name; $("#mcCode").value = d.code; $("#mcCodePath").textContent = d.path;
+  mcpForm("code", name);
+}
+$("#mcCode").addEventListener("keydown", e => {  // Tab indents, as in any code editor
+  if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); document.execCommand("insertText", false, "    "); }
+});
+$("#mcCodeSave").onclick = async () => {
+  const busy = $("#mcpBusy"); busy.hidden = false;
+  try {
+    const d = await api(`/api/mcp/code/${encodeURIComponent(mcpEdit)}`, { method: "POST", body: JSON.stringify({ code: $("#mcCode").value }) });
+    showMcp(d);
+    const s = d.servers.find(x => x.name === mcpEdit);
+    if (s?.error) toast(s.error, "err"); else { mcpForm(null); toast("Сервер сохранён и перезапущен"); }
+  } catch (e) { toast(e.message, "err"); }
+  finally { busy.hidden = true; }
+};
+$("#mcpStatus").onclick = async e => {
+  const el = e.target.closest("[data-mcp]"); if (!el) return;
+  const name = el.closest(".mcp").dataset.name, all = { ...mcp.config.mcpServers }, c = all[name];
+  if (el.dataset.mcp === "code") return openMcpCode(name);
+  if (el.dataset.mcp === "edit") {
+    mcpEdit = name; $("#mcName").value = name; $("#mcWhere").value = c.url || joinCommand(c); $("#mcVars").value = c.url ? pairs(c.headers, ": ") : pairs(c.env, "=");
+    return mcpForm("server", name);
+  }
+  if (el.dataset.mcp === "toggle") { const { disabled, ...on } = c; all[name] = el.checked ? on : { ...c, disabled: true }; return saveMcp({ ...mcp.config, mcpServers: all }); }
+  if (el.dataset.mcp === "delete" && await uiConfirm(`Удалить сервер ${name}?`, "Он пропадёт из списка. Файл с кодом останется на диске.", "Удалить")) {
+    delete all[name]; saveMcp({ ...mcp.config, mcpServers: all });
+  }
+};
 $("#mcpSave").onclick = async () => {
   let cfg;
   try { cfg = JSON.parse($("#mcpConfig").value); } catch (e) { toast("Невалидный JSON: " + e.message, "err"); return; }
-  $("#mcpStatus").innerHTML = "<p class='hint'>Подключаюсь…</p>";
-  try { renderMcpStatus((await api("/api/mcp", { method: "POST", body: JSON.stringify(cfg) })).servers); }
-  catch (e) { $("#mcpStatus").innerHTML = `<p class="err">${escapeHtml(e.message)}</p>`; }
+  if (await saveMcp(cfg)) toast("Настройки сохранены");
 };
 // ------------------------------------------------------------------ Settings → Skills
 async function loadSkills() {
@@ -934,14 +1093,14 @@ $("#skillList").onclick = async e => {
     await api(`/api/skills/${enc}`, { method: "DELETE" }); loadSkills(); toast("Скилл удалён");
   }
 };
-$("#skillImport").onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+$("#skillImport").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importSkill(f); };
+async function importSkill(f) {
   const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
   try {
     const { names } = await api("/api/skills/import", { method: "POST", body: JSON.stringify({ filename: f.name, data }) });
     toast(`Импортировано: ${names.join(", ")}`); loadSkills();
   } catch (err) { toast(err.message, "err"); }
-};
+}
 
 // ------------------------------------------------------------------ composer: /skills
 let slashIdx = 0, slashItems = [];
@@ -980,7 +1139,7 @@ $("#input").addEventListener("keydown", e => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault(); slashIdx = (slashIdx + (e.key === "ArrowDown" ? 1 : -1) + slashItems.length) % Math.max(slashItems.length, 1); renderSlash(slashQuery(), true);
   } else if ((e.key === "Enter" || e.key === "Tab") && slashItems.length) { e.preventDefault(); e.stopImmediatePropagation(); pickSkill(slashIdx); }
-  else if (e.key === "Escape") { $("#slashMenu").hidden = true; }
+  else if (e.key === "Escape") { e.preventDefault(); $("#slashMenu").hidden = true; }
 }, true);
 $("#input").addEventListener("blur", () => setTimeout(() => ($("#slashMenu").hidden = true), 150));
 $("#skillBtn").onclick = async () => {

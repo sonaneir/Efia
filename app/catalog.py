@@ -193,6 +193,8 @@ async def build():
             if fit == "partial" and active and active <= 12:
                 fit = "moe"  # only a few experts are active per token: runs fine half on the CPU
             d = model_traits.describe(m["id"], hf_tags=m.get("tags"), pipeline=m.get("pipeline_tag") or "")
+            if "видит картинки" in d["tags"] and not any("mmproj" in f["path"].lower() for f in r.json()):
+                d["tags"].remove("видит картинки")  # the original sees images, but this repo has no file for that
             if "без цензуры" not in d["tags"]:
                 d["tags"].insert(0, "без цензуры")
             return {"repo": m["id"], "base": m["_base"], "pull": f"hf.co/{m['id']}:{q}", "quant": q, "size": size, "fit": fit,

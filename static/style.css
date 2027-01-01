@@ -271,6 +271,16 @@ details.tool > summary { padding: 4px 0; }
 #attachments:not(:empty) { padding: 2px 2px 8px; }
 .att { position: relative; }
 .att img { height: 56px; border-radius: 7px; border: 1px solid var(--line); }
+.att i, .thumb-video i { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; font: 500 10.5px var(--font); pointer-events: none; }
+.att.busy { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 7px; border: 1px solid var(--line); }
+.thumb-video { position: relative; display: inline-block; line-height: 0; }
+.thumb-video img { max-height: 140px; border-radius: 8px; border: 1px solid var(--line); }
+img.thumb { cursor: zoom-in; }
+#visionHint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 8px; font-size: 12.5px; color: var(--text2); }
+#visionHint[hidden] { display: none; }
+#dropZone { position: fixed; inset: 0; z-index: 90; display: none; place-items: center; background: color-mix(in srgb, var(--surface) 82%, transparent); pointer-events: none; }
+#dropZone span { padding: 14px 22px; border: 1.5px dashed var(--line-strong); border-radius: 12px; background: var(--raised); font-weight: 500; }
+body.dropping #dropZone { display: grid; }
 .att button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; }
 
 /* ---------------------------------------------------------- settings → models */
@@ -378,9 +388,24 @@ dialog label.check input { width: 15px; height: 15px; accent-color: var(--primar
 .hint { color: var(--text2); font-size: 12px; line-height: 1.5; }
 #mcpConfig { font-family: var(--mono); font-size: 12px; }
 .mcp, .skill { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; margin-top: 6px; }
+.mcp { display: flex; align-items: center; gap: 10px; }
+.mcp .m-main { flex: 1; min-width: 0; }
+.mcp .m-state { color: var(--text3); font-size: 12px; margin-left: 4px; }
+.mcp .m-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcp .err { font-size: 12.5px; }
+.mcp details, .raw { font-size: 12.5px; color: var(--text2); }
+.mcp summary, .raw summary { cursor: pointer; width: fit-content; }
+.mcp details p { margin: 5px 0 0; }
+.mcp.is-off { opacity: .6; }
+.mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mcp-form[hidden] { display: none; }
+#mcpList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#mcpList[hidden] { display: none; }
+#mcCode, #mcVars, #mcWhere { font-family: var(--mono); font-size: 12.5px; }
+#mcCode { white-space: pre; overflow-x: auto; tab-size: 4; }
 .mcp b::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text3); margin-right: 7px; vertical-align: 2px; }
-.mcp.connected b::before { background: var(--ok); }
-.mcp.error b::before { background: var(--err); }
+.mcp.is-connected b::before { background: var(--ok); }
+.mcp.is-error b::before { background: var(--err); }
 .err { color: var(--err); }
 
 dialog.mini { width: min(360px, 90vw); padding: 18px 20px 16px; }
@@ -487,3 +512,5 @@ button.done { color: var(--ok); }
 .setup-n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 11.5px; font-weight: 600; background: var(--fill); color: var(--text2); }
 .setup-step.done .setup-n { background: none; color: var(--ok); }
 .setup-step .mm-desc { overflow-wrap: anywhere; }
+/* an open form has its own buttons: the dialog's "Save" below it would close everything and lose the text */
+#settings:has(section:not([hidden]) :is(.mcp-form, #skillEditor):not([hidden])) > .row.end { display: none; }

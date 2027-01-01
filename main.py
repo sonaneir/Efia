@@ -46,7 +46,7 @@ def free_port(start=8765):
 
 
 def _is_python(pid):
-    """Another Efia is a python(w).exe process: don't mistake a browser tab titled "Efia" for it."""
+    """Another Efia is an Efia.exe or python(w).exe process: don't mistake a browser tab titled "Efia" for it."""
     import ctypes
     from ctypes import wintypes
     k = ctypes.windll.kernel32
@@ -57,7 +57,7 @@ def _is_python(pid):
     try:
         buf, n = ctypes.create_unicode_buffer(520), wintypes.DWORD(520)
         ok = k.QueryFullProcessImageNameW(ctypes.c_void_p(hp), 0, buf, ctypes.byref(n))
-        return bool(ok) and os.path.basename(buf.value).lower().startswith("python")
+        return bool(ok) and os.path.basename(buf.value).lower().startswith(("python", "efia"))
     finally:
         k.CloseHandle(ctypes.c_void_p(hp))
 

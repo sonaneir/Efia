@@ -1,0 +1,264 @@
+"""Checks of the server part without real models: a fake Ollama answers instead. Takes about half a minute.
+
+    .venv/Scripts/python tests/check.py      (Windows)
+    .venv/bin/python tests/check.py          (Mac)
+
+Uses its own temporary data folder; data/ is not touched.
+"""
+import base64
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parent.parent
+seen = []     # bodies of /api/chat requests
+script = []   # answers to give next: str, {"tool": name, "args": {...}} or {"error": text}
+PIC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, *objs):
+        self.send_response(200)
+        self.end_headers()
+        for o in objs:
+            self.wfile.write(json.dumps(o).encode() + b"\n")
+
+    def do_GET(self):
+        models = [{"name": n, "digest": n * 3, "size": s, "details": {"parameter_size": "8B"}} for n, s in (("blind:8b", 5e9), ("eyes:8b", 6e9))]
+        self._send({"models": models if self.path == "/api/tags" else []})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if self.path == "/api/show":
+            return self._send({"capabilities": ["completion", "tools"] + (["vision"] if "eyes" in body["model"] else [])})
+        if self.path != "/api/chat":
+            return self._send({})
+        if "short title" in body["messages"][0]["content"]:
+            return self._send({"message": {"content": "A title"}}, {"done": True})
+        seen.append(body)
+        if body["messages"][-1]["content"] == "wait":
+            time.sleep(3)
+        a = script.pop(0) if script else "ok"
+        if isinstance(a, dict) and "error" in a:
+            return self._send({"error": a["error"]})
+        if isinstance(a, dict):
+            return self._send({"message": {"tool_calls": [{"function": {"name": a["tool"], "arguments": a["args"]}}]}}, {"done": True, "eval_count": 1})
+        self._send({"message": {"content": a}}, {"done": True, "prompt_eval_count": 10, "eval_count": 5})
+
+
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+# a bare server that gives its tools in two pages
+PAGED = '''
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    tool = lambda n: {"name": n, "inputSchema": {"type": "object"}}
+    if m["method"] == "initialize":
+        r = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "p", "version": "1"}}
+    elif m["method"] == "tools/list":
+        r = {"tools": [tool("t2")]} if (m.get("params") or {}).get("cursor") else {"tools": [tool("t1")], "nextCursor": "x"}
+    else:
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+'''
+
+failed = []
+
+
+def check(name, ok, info=""):
+    print(("ok    " if ok else "FAIL  ") + name + ("" if ok else f"   {info}"))
+    if not ok:
+        failed.append(name)
+
+
+def zip_of(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for n, t in files.items():
+            z.writestr(n, t)
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def main():
+    fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    data, p = Path(tempfile.mkdtemp(prefix="efia-check-")), port()
+    (data / "settings.json").write_text(json.dumps({"base_url": f"http://127.0.0.1:{fake.server_port}", "model": "blind:8b"}))
+    (data / "mcp.json").write_text("{broken")
+    srv = subprocess.Popen([sys.executable, str(ROOT / "main.py"), "--server"],
+                           env={**os.environ, "LOCALMIND_DATA": str(data), "LOCALMIND_PORT": str(p), "ORIN_NO_MAINTENANCE": "1", "PYTHONUTF8": "1"})
+    url = f"http://127.0.0.1:{p}"
+    c = httpx.Client(base_url=url, timeout=100)
+    try:
+        for _ in range(100):
+            try:
+                c.get("/")
+                break
+            except httpx.ConnectError:
+                time.sleep(0.2)
+        run(c, url, p, data)
+    finally:
+        srv.terminate()
+        srv.wait(10)
+    print(f"\n{len(failed)} failed: {failed}" if failed else "\nAll good")
+    return bool(failed)
+
+
+def run(c, url, p, data):
+    def send(cid, **b):
+        with c.stream("POST", f"/api/chats/{cid}/send", json={"model": "blind:8b", **b}) as r:
+            if r.status_code != 200:
+                r.read()
+                return [{"type": "http", "code": r.status_code, "text": r.text}]
+            return [json.loads(x[5:]) for x in r.iter_lines() if x.startswith("data:")]
+
+    def new():
+        return c.post("/api/chats").json()["id"]
+
+    def chat(cid):
+        return c.get(f"/api/chats/{cid}").json()
+
+    # ---- only our page may use the API
+    check("no cookie: refused", httpx.get(f"{url}/api/settings").status_code == 403)
+    check("other website: refused", c.post("/api/settings", json={}, headers={"Origin": "http://evil.example"}).status_code == 403)
+    check("other local page: refused", c.post("/api/settings", json={}, headers={"Origin": "http://127.0.0.1:1"}).status_code == 403)
+    check("foreign host name: refused", c.get("/", headers={"Host": f"evil.example:{p}"}).status_code == 403)
+    check("our page: allowed", c.get("/api/settings", headers={"Origin": url}).status_code == 200)
+
+    # ---- chats
+    cid = new()
+    ev = send(cid, content="hi")
+    check("answer", any(e.get("text") == "ok" for e in ev), ev)
+    send(cid, content="second")
+    send(cid, regenerate=True, regenerate_user=0)
+    check("answer again in the middle", [m["role"] for m in chat(cid)["messages"]] == ["user", "assistant"], chat(cid)["messages"])
+    script.append({"error": "boom"})
+    send(cid, content="fail please")
+    check("error is kept in the chat", chat(cid)["messages"][-1].get("error") == "boom", chat(cid)["messages"])
+    send(cid, content="and now?")
+    check("failed answer is not sent to the model", all(m["content"] or m.get("tool_calls") for m in seen[-1]["messages"]), seen[-1]["messages"])
+    send(cid, content="edited", edit_user=0)
+    check("edit drops what came later", len(chat(cid)["messages"]) == 2)
+    cid = new()
+    threading.Timer(1, lambda: c.delete(f"/api/chats/{cid}")).start()
+    t = time.time()
+    send(cid, content="wait")
+    check("deleting a chat stops its answer for good", time.time() - t < 2.5 and c.get(f"/api/chats/{cid}").status_code == 404, time.time() - t)
+    check("settings: empty numbers", (lambda s: s["num_ctx"] == 32768 and s["max_tool_rounds"] == 20)(c.post("/api/settings", json={"num_ctx": 0, "max_tool_rounds": 0}).json()))
+
+    # ---- pictures and video
+    cid = new()
+    send(cid, content="what is it", images=[PIC], model="eyes:8b")
+    m = seen[-1]["messages"][-1]
+    check("picture reaches a model that sees", m.get("images") == [PIC.split(",")[1]] and m["content"] == "what is it", m)
+    send(cid, content="what is it", images=[PIC], model="blind:8b")
+    m = seen[-1]["messages"][-1]
+    check("a blind model is told about it instead", "images" not in m and "cannot see" in m["content"], m)
+    send(cid, content="describe", images=[PIC] * 3, videos=[{"name": "a.mp4", "duration": 65, "start": 1, "times": [10, 62]}], model="eyes:8b")
+    m = seen[-1]["messages"][-1]
+    check("video: frames with times", len(m["images"]) == 3 and "Images 2-3" in m["content"] and "0:10, 1:02" in m["content"], m["content"])
+
+    # ---- skills
+    multi = "---\nname: pdf-tools\ndescription: >\n  Works with PDF:\n  reading and filling\nlicense: MIT\nallowed-tools:\n  - Read\n---\n\n# Steps\nDo it"
+    r = c.post("/api/skills/import", json={"filename": "s.zip", "data": zip_of({
+        "pdf-tools/SKILL.md": multi, "pdf-tools/ref/a.md": "ref", "__MACOSX/pdf-tools/._SKILL.md": "x", "pdf-tools/../../evil.txt": "x"})})
+    check("import a zip made on a Mac", r.json().get("names") == ["pdf-tools"], r.text)
+    check("nothing outside the folder", not (data / "evil.txt").exists() and not (data / "skills/evil.txt").exists())
+    sk = next(s for s in c.get("/api/skills").json()["skills"] if s["name"] == "pdf-tools")
+    check("description over several lines", sk["description"] == "Works with PDF: reading and filling", sk)
+    c.post("/api/skills", json={"name": "pdf-tools", "description": "Use: always", "body": "New", "old_name": "pdf-tools"})
+    text = (data / "skills/pdf-tools/SKILL.md").read_text("utf-8")
+    check("editing keeps other fields and files", "license: MIT" in text and "  - Read" in text and '"Use: always"' in text and (data / "skills/pdf-tools/ref/a.md").exists(), text)
+    c.post("/api/skills/pdf-tools/toggle", json={"enabled": False})
+    c.post("/api/skills", json={"name": "pdf", "description": "Use: always", "body": "New", "old_name": "pdf-tools"})
+    sk = [s for s in c.get("/api/skills").json()["skills"] if s["name"].startswith("pdf")]
+    check("rename: one skill, still off", len(sk) == 1 and not sk[0]["enabled"] and sk[0]["description"] == "Use: always", sk)
+    c.post("/api/skills/pdf/toggle", json={"enabled": True})
+    check("same name twice: refused", c.post("/api/skills", json={"name": "pdf", "description": "", "body": ""}).status_code == 400)
+    c.post("/api/skills", json={"name": "Мой скилл", "description": "Для проверки", "body": "SECRET-42"})
+    cid = new()
+    send(cid, content="/мой-скилл go")
+    check("skill called with /name", any("SECRET-42" in m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"))
+    send(cid, regenerate=True)
+    check("it stays when answering again", any("SECRET-42" in m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"))
+    check("the model sees the list of skills", "Use: always" in seen[-1]["messages"][0]["content"])
+    script.extend([{"tool": "use_skill", "args": {"name": "pdf"}}, "done"])
+    send(new(), content="x")
+    check("the model loads a skill itself", "# Skill: pdf" in seen[-1]["messages"][-1]["content"], seen[-1]["messages"][-1])
+
+    # ---- MCP
+    check("broken mcp.json is reported", "mcp.json" in (c.get("/api/mcp").json()["error"] or ""))
+    (data / "mcp.json").write_text("{}")
+    r = c.post("/api/mcp/new", json={"name": "my tools"}).json()
+    check("own server from the template works", r.get("name") == "my-tools" and r["servers"][0]["status"] == "connected", r)
+    check("code with a mistake: refused", "2" in c.post("/api/mcp/code/my-tools", json={"code": "x = 1\ndef"}).json()["detail"])
+    code = c.get("/api/mcp/code/my-tools").json()["code"].replace('if __name__ ==', '@mcp.tool()\ndef secret() -> str:\n    """Tells the secret."""\n    return "BLUE-7"\n\n\n@mcp.tool()\ndef crash() -> str:\n    """Stops the server."""\n    import os\n    os._exit(1)\n\n\nif __name__ ==')
+    r = c.post("/api/mcp/code/my-tools", json={"code": code}).json()
+    check("new tool after saving", [t["name"] for t in r["servers"][0]["tools"]] == ["add", "secret", "crash"], r)
+    script.extend([{"tool": "my-tools__secret", "args": {}}, "done"])
+    send(new(), content="secret?")
+    check("the model calls it", seen[-1]["messages"][-1]["content"] == "BLUE-7", seen[-1]["messages"][-1])
+    check("its description reaches the model", any("Tells the secret" in t["function"]["description"] for t in seen[-2]["tools"]))
+    script.extend([{"tool": "my-tools__crash", "args": {}}, {"tool": "my-tools__secret", "args": {}}, "done"])
+    send(new(), content="crash, then the secret")
+    got = [m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"]
+    check("a crashed server is started again", len(got) == 2 and got[0].startswith("Error") and got[1] == "BLUE-7", got)
+    cfg = c.get("/api/mcp").json()["config"]
+    r = c.post("/api/mcp", json={"mcpServers": {"my-tools": {**cfg["mcpServers"]["my-tools"], "disabled": True},
+                                                "bad": {"command": "no-such-program-123"}}}).json()
+    check("switched off and broken servers", [s["status"] for s in r["servers"]] == ["off", "error"], r)
+    r = c.post("/api/mcp", json={"demo": {"command": "efia-python", "args": [str(ROOT / "examples/demo_mcp_server.py")]}}).json()
+    check("config without mcpServers", r["servers"][0]["status"] == "connected", r)
+
+    (data / "mcp-servers/pages.py").write_text(PAGED)
+    r = c.post("/api/mcp", json={"pages": {"command": "efia-python", "args": ["pages.py"]}}).json()
+    check("tools given in pages", [t["name"] for t in r["servers"][0]["tools"]] == ["t1", "t2"], r)
+
+    # ---- files, pages and commands
+    ws = data / "workspace"
+    (ws / "long.txt").write_text("a" * 20000 + "END", "utf-8")
+    script.extend([{"tool": "read_file", "args": {"path": "long.txt"}}, {"tool": "read_file", "args": {"path": "long.txt", "offset": 14800}}, "done"])
+    send(new(), content="read")
+    got = [m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"]
+    check("long file in parts", "offset=14800" in got[0] and got[1].endswith("END"), [g[-60:] for g in got])
+    script.extend([{"tool": "read_file", "args": {"path": "../settings.json"}}, {"tool": "fetch_url", "args": {"url": f"{url}/api/settings"}}, "done"])
+    send(new(), content="steal")
+    got = [m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"]
+    check("settings are out of the model's reach", all("base_url" not in g for g in got), got)
+    c.post("/api/settings", json={"tools": {"run_command": True}})
+    mark = ws / "late.txt"
+    cmd = f'Start-Sleep 4; Set-Content "{mark}" x' if sys.platform == "win32" else f'sleep 4; echo x > "{mark}"'
+    script.append({"tool": "run_command", "args": {"command": cmd}})
+    cid = new()
+    threading.Timer(1.5, lambda: c.post(f"/api/chats/{cid}/stop")).start()
+    t = time.time()
+    send(cid, content="slow")
+    fast = time.time() - t < 4
+    time.sleep(5)
+    check("stop also stops the command", fast and not mark.exists(), (fast, mark.exists()))
+    check("no leftover temporary files", not list(data.rglob("*.tmp")))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
