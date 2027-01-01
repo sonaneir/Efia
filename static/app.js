@@ -155,7 +155,50 @@ const SUGGESTIONS = [
   { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", text: "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон" },
   { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", text: "Используя скилл web-research, сравни Ollama и LM Studio" },
 ];
-function addError(block, text) { const e = document.createElement("div"); e.className = "error"; e.textContent = text; block.append(e); }
+// errors that a newer Ollama may cure, also as they were written in older chats and by Ollama itself
+const OLD_OLLAMA = /unknown (?:model architecture|pre-tokenizer)|requires a newer version of Ollama|Установленная Ollama не знает формат/;
+const archIn = text => (text.match(/unknown model architecture: '([^']+)'/) || text.match(/не знает формат этой модели \(([^)?]+)\)/) || [])[1] || "";
+function addError(block, text) {
+  const e = document.createElement("div"); e.className = "error";
+  const old = OLD_OLLAMA.test(text), arch = archIn(text);
+  e.textContent = old && arch ? `Установленная Ollama не знает формат этой модели (${arch}).` : text;
+  block.append(e);
+  if (old) block.append(ollamaFix(arch));
+}
+// says what to do about a model the installed Ollama cannot run: update it, or pick another model
+function ollamaFix(arch, onDone) {
+  const box = document.createElement("div"); box.className = "ofix"; box.hidden = true;
+  const show = (text, buttons = [], bar = null) => {
+    box.innerHTML = `<span class="ofix-t">${escapeHtml(text)}</span>` + (bar != null ? `<span class="tor-bar"><i style="width:${bar}%"></i></span>` : "");
+    for (const [label, kind, fn] of buttons) {
+      const b = document.createElement("button"); b.type = "button"; b.className = kind + " small"; b.textContent = label; b.onclick = fn; box.append(b);
+    }
+    box.hidden = false;
+  };
+  const later = ["Позже", "ghost", () => box.remove()];
+  async function ask() {
+    let d; try { d = await api("/api/ollama/engine?arch=" + encodeURIComponent(arch)); } catch { return; }
+    if (d.job && d.job.status !== "error") return watch();
+    if (d.there === false) return show(`Эту модель пока не запускает ни одна версия Ollama, даже новейшая ${d.latest}. Выберите другую модель.`, [["Выбрать модель", "primary", openModelsTab], later]);
+    if (!d.newer && (d.here || d.latest)) return show(d.here ? "Ollama уже обновлена. Отправьте запрос ещё раз." : `У вас новейшая Ollama ${d.installed}, и эту модель она пока не запускает. Выберите другую модель.`, d.here ? [] : [["Выбрать модель", "primary", openModelsTab], later]);
+    if (d.ollama === "remote" || !d.can_install) return show("Обновите Ollama на том компьютере, где она работает", [later]);
+    show(d.latest ? `Нужна более новая Ollama: установлена ${d.installed}, доступна ${d.latest}.` : "Нужна более новая Ollama.", [["Обновить Ollama", "primary", start], later]);
+  }
+  async function start() {
+    try { await api("/api/ollama/update", { method: "POST" }); } catch (e) { return toast(String(e.message || e), "err"); }
+    show("Скачиваю Ollama…", [], 0); setTimeout(watch, 700);
+  }
+  async function watch() {
+    let j = { status: "starting" }; try { j = (await api("/api/setup")).job; } catch {}
+    if (j?.status === "error") return show(j.error, [["Повторить", "primary", start], later]);
+    if (!j) { show("Ollama обновлена. Отправьте запрос ещё раз."); loadModels(); return onDone?.(); }
+    const pct = j.total ? Math.floor(100 * j.completed / j.total) : 0;
+    show(j.status === "downloading" ? `Скачиваю Ollama: ${pct}%` : j.status === "installing" ? "Устанавливаю Ollama…" : "Запускаю Ollama…", [], j.status === "downloading" ? pct : null);
+    setTimeout(watch, 1000);
+  }
+  ask();
+  return box;
+}
 const emptyEl = () => {
   const d = document.createElement("div"); d.className = "empty"; d.id = "empty";
   d.innerHTML = `<h1>Чем помочь?</h1>
@@ -1202,6 +1245,7 @@ async function loadCatalog(force = false) {
   const rows = (d.items || []).map(x => {
     const p = prettyModel(x.pull), j = jobs[x.pull];
     const btn = x.installed ? '<span class="tag">установлена</span>'
+      : x.old_ollama ? `<button type="button" class="small" data-oldollama="${escapeHtml(x.arch)}">Нужна новая Ollama</button>`
       : j && ["queued", "pulling"].includes(j.status) ? `<span class="m-job pulling">${jobText(j)}</span>`
       : `<button type="button" class="small" data-pull="${escapeHtml(x.pull)}">Скачать · ${fmtSize(x.size)}</button>`;
     return `<div class="model-row cat-row">
@@ -1218,6 +1262,8 @@ async function loadCatalog(force = false) {
 }
 $("#catRefresh").onclick = () => loadCatalog(true);
 $("#catalogList").onclick = async e => {
+  const o = e.target.closest("[data-oldollama]");
+  if (o) { o.disabled = true; return o.closest(".model-row").after(ollamaFix(o.dataset.oldollama, () => setTimeout(loadCatalog, 1500))); }
   const b = e.target.closest("[data-pull]"); if (!b) return;
   await api("/api/ollama/pull", { method: "POST", body: JSON.stringify({ name: b.dataset.pull }) });
   toast("Скачиваю — это может занять время"); b.outerHTML = '<span class="m-job pulling">в очереди</span>';
@@ -1337,7 +1383,7 @@ async function checkSetup() {
   const j = s.job, busy = j && j.status !== "error", up = s.ollama === "running";
   const pct = j?.total ? Math.floor(100 * j.completed / j.total) : 0;
   if (up && !setupPick) {
-    try { const c = await api("/api/catalog"); setupPick = (c.items || []).find(x => x.fit === "gpu") || (c.items || [])[0] || null; } catch {}
+    try { const c = await api("/api/catalog"); setupPick = (c.items || []).find(x => x.fit === "gpu" && !x.old_ollama) || (c.items || []).find(x => !x.old_ollama) || null; } catch {}
   }
   let job = null;
   if (up) try { job = ((await api("/api/ollama/models")).pending || [])[0]; } catch {}

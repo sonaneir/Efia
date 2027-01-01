@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import model_traits, osinfo
+from . import engine, model_traits, osinfo
 from .config import DATA
 
 FILE = DATA / "catalog.json"
@@ -23,6 +23,7 @@ SEARCHES = ("abliterated", "uncensored", "heretic")
 # the trending ones are mostly huge: a computer with little memory also needs the small ones
 SMALL_SEARCHES = ("abliterated 4B", "uncensored 4B", "heretic 4B", "abliterated 8B", "uncensored 8B", "abliterated 2B")
 MAX_AGE_DAYS = 180
+FIELDS = ["gguf", "createdAt", "pipeline_tag", "tags", "downloads", "likes", "trendingScore"]
 SHARD = re.compile(r"-\d{5}-of-\d{5}", re.I)
 QUANT = re.compile(r"((?:UD-)?(?:IQ\d_[A-Z]+|Q\d_K_[A-Z]+|Q\d_K|Q\d_\d|BF16|F16))", re.I)
 # best quality first; Q4_K_M is the usual sweet spot, larger ones only if they fit easily
@@ -120,7 +121,7 @@ def pick_quant(files, hw, params_b=None):
 
 async def _search(c, term):
     r = await c.get(f"{HF}/models", params={"search": term, "filter": "gguf", "sort": "trendingScore",
-                                            "direction": -1, "limit": 40})
+                                            "direction": -1, "limit": 40, "expand[]": FIELDS})
     r.raise_for_status()
     return r.json()
 
@@ -152,6 +153,7 @@ async def build():
         if len(errs) == len(results):  # nothing reached Hugging Face: keep the old list, say why
             raise RuntimeError(f"Hugging Face недоступен ({type(errs[0]).__name__}: {errs[0]})"[:300])
         cands, now = {}, datetime.now(timezone.utc)
+        runnable = await engine.formats(await engine.latest(s), s)  # None when unknown: then nothing is hidden
         for res in results:
             if isinstance(res, Exception):
                 continue
@@ -164,6 +166,10 @@ async def build():
                     continue
                 if age > MAX_AGE_DAYS or _too_big(m["id"], hw):
                     continue
+                arch = (m.get("gguf") or {}).get("architecture") or ""
+                m["_arch"] = "" if arch == "clip" else arch  # "clip" is the picture part, not the model itself
+                if runnable and m["_arch"] and m["_arch"] not in runnable:
+                    continue  # no released Ollama can start it yet
                 m["_base"] = _base_of(m)
                 cands[m["id"]] = m
         # up to 6 repos per base model: the most trending one may only have split/odd files
@@ -210,7 +216,7 @@ async def build():
                 d["tags"].remove("видит картинки")  # the original sees images, but this repo has no file for that
             if "без цензуры" not in d["tags"]:
                 d["tags"].insert(0, "без цензуры")
-            return {"repo": m["id"], "base": m["_base"], "pull": f"hf.co/{m['id']}:{q}", "quant": q, "size": size, "fit": fit,
+            return {"repo": m["id"], "base": m["_base"], "pull": f"hf.co/{m['id']}:{q}", "quant": q, "size": size, "fit": fit, "arch": m["_arch"],
                     "created": m["createdAt"][:10], "downloads": m.get("downloads", 0), "likes": m.get("likes", 0),
                     "trending": m.get("trendingScore", 0), **d}
 
@@ -247,7 +253,7 @@ async def get(force=False):
     global _building
     d = _load()
     age = time.time() - d.get("fetched", 0)
-    if force or age > 86400 or (not d.get("items") and age > 600):  # an empty list is retried soon
+    if force or age > 86400 or (not d.get("items") and age > 600) or any("arch" not in x for x in d.get("items", [])):  # an empty list is retried soon
         if _building is None or _building.done():
             _building = asyncio.create_task(build())
         try:
@@ -264,7 +270,8 @@ def _installed_repo(names, repo):
 
 async def suggestions(installed, force=False):
     d = await get(force)
-    items = [{**x, "installed": _installed_repo(installed, x["repo"]),
+    here = await engine.formats(await engine.installed())
+    items = [{**x, "old_ollama": bool(here and x.get("arch") and x["arch"] not in here), "installed": _installed_repo(installed, x["repo"]),
               "new": x["repo"] not in d.get("seen", [])} for x in d.get("items", [])]
     return {"items": items, "hw": d.get("hw") or hardware(), "fetched": d.get("fetched", 0), "error": d.get("error")}
 
@@ -275,7 +282,7 @@ async def notice(installed, every_days=3):
     if time.time() - d.get("last_notice", 0) < every_days * 86400:
         return []
     s = await suggestions(installed)
-    return [x for x in s["items"] if x["new"] and not x["installed"] and x["fit"] != "partial"][:3]
+    return [x for x in s["items"] if x["new"] and not x["installed"] and x["fit"] != "partial" and not x["old_ollama"]][:3]
 
 
 def mark_seen():

@@ -353,7 +353,12 @@ def _mac_identity():
         import AppKit
         info = AppKit.NSBundle.mainBundle().infoDictionary()
         info["CFBundleName"] = info["CFBundleDisplayName"] = "Efia"
-        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.png")
+        bundle = AppKit.NSBundle.mainBundle().bundlePath()
+        if bundle.endswith("Efia.app"):  # the Dock takes the icon from the app itself and can tint it like all others
+            from app import macicon
+            threading.Thread(target=macicon.refresh, args=(bundle,), daemon=True).start()
+            return
+        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon-mac.png")
         AppKit.NSApplication.sharedApplication().setApplicationIconImage_(
             AppKit.NSImage.alloc().initWithContentsOfFile_(icon))
     except Exception as e:

@@ -31,11 +31,7 @@ echo "Installing dependencies into $venv ..."
 app="$HOME/Applications/Efia.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-set_dir="$(mktemp -d)/efia.iconset"; mkdir -p "$set_dir"
-for s in 16 32 128 256; do
-  sips -z $s $s "$root/static/icon.png" --out "$set_dir/icon_${s}x${s}.png" >/dev/null
-done
-iconutil -c icns "$set_dir" -o "$app/Contents/Resources/efia.icns" || echo "No icon (iconutil failed), continuing"
+"$venv/bin/python" "$root/app/macicon.py" "$app" || echo "No icon (iconutil failed), continuing"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
