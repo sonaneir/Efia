@@ -2,7 +2,7 @@
 # Installs Efia on Linux: Python environment in .venv and an entry in the applications menu.
 # Run again after moving the folder. Nothing outside your home folder is changed without asking.
 set -euo pipefail
-root="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 venv="$root/.venv"
 
 ask() {  # no terminal (a script runs us): never install system packages, unless EFIA_YES=1 says so
@@ -48,7 +48,7 @@ echo "Installing dependencies (about 200 MB, the window is drawn by Qt) ..."
 "$venv/bin/python" -m pip install -q --disable-pip-version-check -r "$root/requirements.txt"
 
 # Qt comes with pip, a few small system libraries do not
-missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
+missing="$("$venv/bin/python" "$root/app/system/linuxdesk.py" check || true)"
 if [ -n "$missing" ]; then
   echo "Missing system libraries: $missing"
   sound=libasound2t64; apt-cache show $sound >/dev/null 2>&1 || sound=libasound2  # renamed in newer Debian and Ubuntu
@@ -57,11 +57,11 @@ if [ -n "$missing" ]; then
            "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util nss alsa-lib libpulse libva libglvnd libxcomposite libxdamage libxrandr libxtst libxkbfile" \
            "libxcb-cursor0 libxkbcommon-x11-0 mozilla-nss libasound2 libpulse0 libva2 libva-drm2 libxcb-util1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libXcomposite1 libXdamage1 libXrandr2 libXtst6 libxkbfile1" \
     || true
-  missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
+  missing="$("$venv/bin/python" "$root/app/system/linuxdesk.py" check || true)"
   [ -z "$missing" ] || echo "Still missing: $missing. Until they are there, Efia opens in your browser instead of its own window."
 fi
 
-"$venv/bin/python" "$root/app/linuxdesk.py" install
+"$venv/bin/python" "$root/app/system/linuxdesk.py" install
 chmod +x "$root/run.sh"
 
 if ! command -v ollama >/dev/null; then

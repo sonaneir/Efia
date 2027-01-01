@@ -8,7 +8,7 @@ Efia had no installer and no instructions for Linux, and nobody had started it t
 
 ## Behaviour
 
-- `install_linux.sh` makes the Python environment and an entry in the applications menu. It names missing system packages and installs them only after a yes.
+- `install/linux.sh` makes the Python environment and an entry in the applications menu. It names missing system packages and installs them only after a yes.
 - Efia opens in its own window with the system's title bar. If the window cannot open, it opens in the browser.
 - Starting Efia again shows the window that is already open.
 - Tor, pictures, video and speech use builds for Linux on x86-64.
@@ -30,7 +30,7 @@ Packages for distributions (deb, rpm, Flatpak). Pictures and video on ARM.
 
 ## Plan
 
-The window is drawn by Qt, which comes with pip, so it works on any distribution. `app/linuxdesk.py` holds everything that is special about Linux.
+The window is drawn by Qt, which comes with pip, so it works on any distribution. `app/system/linuxdesk.py` holds everything that is special about Linux.
 
 ## Tasks
 

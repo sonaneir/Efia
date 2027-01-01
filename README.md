@@ -76,9 +76,9 @@ cd Efia
 
 | System | Then run |
 |:--|:--|
-| Windows | `powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1` |
-| macOS | `./install_mac.sh` |
-| Linux | `./install_linux.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File .\install\windows.ps1` |
+| macOS | `./install/mac.sh` |
+| Linux | `./install/linux.sh` |
 
 </details>
 
@@ -254,34 +254,45 @@ Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING
 <summary>Map of the files</summary>
 
 ```
-main.py                 window and server start
-app/server.py           API for the interface
-app/agent.py            the loop: model → tools → model again
-app/providers.py        answers from Ollama and OpenAI-compatible APIs
-app/builtin_tools.py    search, pages, files, commands
-app/models_manager.py   downloading, updating, deleting and unloading models
-app/catalog.py          recommended models from Hugging Face
-app/media.py            engines and models for pictures, video and sound
-app/speech.py           speech and dialogues
-app/winexe.py           Efia.exe for Windows
-app/macicon.py          icon of Efia.app
-app/linuxdesk.py        menu entry and window on Linux
-app/engine.py           which models the installed Ollama can run
-app/media_tools.py      the “draw” and “make a video” tools
-app/titles.py           chat names
-app/setup.py            installing and starting Ollama
-app/tor.py              built-in Tor
-app/update.py           the update button
-app/osinfo.py           memory and graphics card on different systems
-app/skills.py           skills
-app/mcp_manager.py      MCP servers
-static/                 interface and translations
-tests/check.py          checks of the server part, no models needed
-tests/check_update.py   checks of the update button
-tests/check_window.py   opens the real window
-docs/                   website with the guide
-specs/                  what every feature must do, and the proof
-data/                   your chats and settings, never in git
+main.py                   window and server start
+run.bat, run.sh           open Efia from a terminal
+install.ps1, install.sh   one-line installers: download Efia, then run install/
+
+app/
+  server.py               API for the interface
+  config.py               settings and folders
+  update.py               the update button
+  chat/                   a conversation
+    agent.py                the loop: model → tools → model again
+    builtin_tools.py        search, pages, files, commands
+    skills.py               skills
+    mcp_manager.py          MCP servers
+    titles.py               chat names
+  models/                 language models
+    providers.py            answers from Ollama and OpenAI-compatible APIs
+    models_manager.py       downloading, updating, deleting and unloading
+    catalog.py              recommended models from Hugging Face
+    model_traits.py         what a model is good at
+    engine.py               which models the installed Ollama can run
+  generate/               pictures, video and sound
+    media.py                engines and models
+    media_tools.py          the “draw” and “make a video” tools
+    speech.py               speech and dialogues
+  system/                 everything about the computer
+    osinfo.py, sysmon.py    memory, processor and graphics card
+    setup.py                installing and starting Ollama
+    tor.py                  built-in Tor
+    winexe.py, winloop.py   Windows: Efia.exe, a fix for the local server
+    macicon.py              macOS: icon of Efia.app
+    linuxdesk.py            Linux: menu entry and window
+
+static/                   interface and translations
+install/                  installers of each system: windows.ps1, mac.sh, linux.sh
+examples/                 a sample MCP server
+tests/                    checks: server, update button, window, specs
+specs/                    what every feature must do, and the proof
+docs/                     website with the guide
+data/                     your chats and settings, never in git
 ```
 
 </details>

@@ -10,8 +10,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import engine
-from .config import DATA, load_settings
+from ..models import engine
+from ..config import DATA, load_settings
 
 job = {"status": "", "completed": 0, "total": 0, "error": ""}  # "" | downloading | installing | starting | error
 _task = None
@@ -98,7 +98,7 @@ async def _run(update=False):
 
 
 async def download(url, target):
-    from .builtin_tools import tor_wait, web_client
+    from ..chat.builtin_tools import tor_wait, web_client
     s = load_settings()
     if err := await tor_wait(s):
         raise RuntimeError(err)

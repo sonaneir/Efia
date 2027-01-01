@@ -9,7 +9,7 @@ import time
 
 import httpx
 
-from .config import DATA, load_settings
+from ..config import DATA, load_settings
 
 FILE = DATA / "ollama_formats.json"
 RELEASE = "https://github.com/ollama/ollama/releases/latest"  # redirects to the newest version
@@ -36,7 +36,7 @@ async def installed(s=None):
 
 async def _get(url, s):
     """Goes through the proxy or Tor when they are on."""
-    from .builtin_tools import tor_wait, web_client
+    from ..chat.builtin_tools import tor_wait, web_client
     if await tor_wait(s):
         raise RuntimeError("no connection")
     async with web_client(s, timeout=15) as c:

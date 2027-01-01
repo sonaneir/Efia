@@ -14,8 +14,9 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import engine, model_traits, osinfo
-from .config import DATA
+from . import engine, model_traits
+from ..system import osinfo
+from ..config import DATA
 
 FILE = DATA / "catalog.json"
 HF = "https://huggingface.co/api"
@@ -131,8 +132,8 @@ async def _search(c, term):
 
 async def build():
     hw = hardware()
-    from .builtin_tools import proxy_of, tor_wait
-    from .config import load_settings
+    from ..chat.builtin_tools import proxy_of, tor_wait
+    from ..config import load_settings
     s = load_settings()
     if err := await tor_wait(s):  # built-in Tor may still be connecting right after start
         raise RuntimeError(err)

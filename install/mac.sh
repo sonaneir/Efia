@@ -2,7 +2,7 @@
 # Installs Efia on macOS: Python environment in .venv and Efia.app in ~/Applications.
 # Run again after moving the folder or updating requirements.txt.
 set -euo pipefail
-root="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 venv="$root/.venv"
 
 py=""
@@ -31,7 +31,7 @@ echo "Installing dependencies into $venv ..."
 app="$HOME/Applications/Efia.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-"$venv/bin/python" "$root/app/macicon.py" "$app" || echo "No icon (iconutil failed), continuing"
+"$venv/bin/python" "$root/app/system/macicon.py" "$app" || echo "No icon (iconutil failed), continuing"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

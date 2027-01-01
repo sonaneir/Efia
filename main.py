@@ -193,7 +193,7 @@ def _set_clipboard(text):
         return subprocess.run(["pbcopy"], input=text.encode("utf-8"),
                               env={**os.environ, "LC_CTYPE": "UTF-8"}).returncode == 0
     if sys.platform != "win32":
-        from app import linuxdesk
+        from app.system import linuxdesk
         return linuxdesk.copy(text)
     import ctypes
     from ctypes import wintypes
@@ -346,7 +346,7 @@ def _theme_bg():
         r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True)
         return "#141415" if "Dark" in r.stdout else "#f4f3f0"
     else:
-        from app import linuxdesk
+        from app.system import linuxdesk
         return "#141415" if linuxdesk.dark() else "#f4f3f0"
     return "#141415"
 
@@ -359,7 +359,7 @@ def _mac_identity():
         info["CFBundleName"] = info["CFBundleDisplayName"] = "Efia"
         bundle = AppKit.NSBundle.mainBundle().bundlePath()
         if bundle.endswith("Efia.app"):  # the Dock takes the icon from the app itself and can tint it like all others
-            from app import macicon
+            from app.system import macicon
             threading.Thread(target=macicon.refresh, args=(bundle,), daemon=True).start()
             return
         icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon-mac.png")
@@ -369,7 +369,7 @@ def _mac_identity():
         print(f"mac identity: {e}")
 
 
-APP_ID = "Efia.Desktop"  # keep in sync with install_shortcuts.ps1
+APP_ID = "Efia.Desktop"  # keep in sync with install/windows.ps1
 
 
 def _single_instance():
@@ -377,7 +377,7 @@ def _single_instance():
     if "--server" in sys.argv or "--browser" in sys.argv:
         return True
     if sys.platform.startswith("linux"):
-        from app import linuxdesk
+        from app.system import linuxdesk
         from app.config import DATA
         return linuxdesk.single_instance(DATA)
     if sys.platform != "win32":  # macOS itself keeps one copy of an app
@@ -407,7 +407,7 @@ def main():
     if not _single_instance():
         return
     if sys.platform == "win32":
-        from app import winexe, winloop
+        from app.system import winexe, winloop
         winloop.install()
         try:  # copies installed before 1.2.1 do not have it yet
             winexe.start_alone()
@@ -471,7 +471,7 @@ def main():
                 _mac_identity()
             linux = sys.platform.startswith("linux")
             if linux:
-                from app import linuxdesk
+                from app.system import linuxdesk
                 linuxdesk.identity()
             win = webview.create_window("Efia", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
                                         min_size=(820, 560), hidden=True,

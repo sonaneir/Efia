@@ -5,7 +5,9 @@ import time
 import traceback
 import uuid
 
-from . import builtin_tools, media_tools, providers, skills
+from . import builtin_tools, skills
+from ..generate import media_tools
+from ..models import providers
 from .mcp_manager import manager
 
 

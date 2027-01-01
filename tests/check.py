@@ -92,7 +92,7 @@ failed = []
 
 
 async def survives_drops():
-    """Breaks connections before they are accepted. Without app/winloop.py Python stops listening within a few hundred."""
+    """Breaks connections before they are accepted. Without app/system/winloop.py Python stops listening within a few hundred."""
     async def answer(r, w):
         try:
             await r.read(1)
@@ -306,7 +306,8 @@ def run(c, url, p, data):
     check("memory: used is less than total", 0 < d["ram"]["used"] < d["ram"]["total"], d["ram"])
     check("processor load is a percentage", isinstance(d["cpu"], int) and 0 <= d["cpu"] <= 100, d["cpu"])
     sys.path.insert(0, str(ROOT))
-    from app import catalog, osinfo
+    from app.models import catalog
+    from app.system import osinfo
     if osinfo.APPLE_SILICON:
         check("Mac: memory for models and pressure are known", 0 < d["apple"]["for_models"] < d["ram"]["total"] and d["apple"]["pressure"] in (1, 2, 4), d["apple"])
     check("Mac: graphics load is read", osinfo.parse_ioreg('"PerformanceStatistics" = {"Device Utilization %"=37,"In use system memory"=1}') == 37)
@@ -323,7 +324,7 @@ def run(c, url, p, data):
     check("Linux: AMD card is read", osinfo.amd_linux(data / "drm") == {"name": "AMD Radeon", "total": 16 * 2**30, "used": 2**30, "util": 12})
     # a model in a format the installed Ollama does not know
     import asyncio
-    from app import engine, providers
+    from app.models import engine, providers
     listing = "".join(f'    {{ LLM_ARCH_X{i}, "x{i}" }},\n' for i in range(60))
     web = {"/latest": ("https://github.com/ollama/ollama/releases/tag/v9.2.0", ""), "v9.1.0/": ("", "b100\n"), "v9.2.0/": ("", "b200"),
            "/b100/": ("", listing), "/b200/": ("", listing + '    { LLM_ARCH_NEWER, "newer" },\n')}
@@ -341,7 +342,7 @@ def run(c, url, p, data):
     check("unknown format: the message names it", "dory2" in why and "{" not in why, why)
     d = c.get("/api/ollama/engine").json()
     check("Ollama version is reported", d["installed"] == "9.1.0" and d["ollama"] == "running", d)
-    from app import setup
+    from app.system import setup
     new, dest, aside = data / "new.app", data / "Ollama.app", data / "Old.app"
     for p, t in ((new, "new"), (dest, "old")):
         p.mkdir()
@@ -355,12 +356,12 @@ def run(c, url, p, data):
         pass
     check("a failed replacement brings the old one back", (dest / "v").read_text() == "new" and not aside.exists())
     if sys.platform == "darwin":
-        from app import macicon
+        from app.system import macicon
         app = data / "Test.app"
         (app / "Contents" / "Resources").mkdir(parents=True)
         check("Mac icon is made once", macicon.refresh(app) and not macicon.refresh(app) and (app / "Contents/Resources/efia.icns").stat().st_size > 50000)
     if sys.platform == "win32":
-        from app import winloop
+        from app.system import winloop
         winloop.install()
         check("broken connections do not stop the server", asyncio.run(survives_drops()))
     check("no leftover temporary files", not list(data.rglob("*.tmp")))

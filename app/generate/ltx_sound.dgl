@@ -1,6 +1,6 @@
 # version: 0.0.0
 # Only the sound of LTX-2.5: a tiny picture is computed next to it and thrown away.
-# The "var" block is written by app/media.py; the helper functions come from ltx_video.dgl.
+# The "var" block is written by app/generate/media.py; the helper functions come from ltx_video.dgl.
 
 fn main() {
     model = load_dit(model_path, family = "ltxav", params_backend = "cpu")

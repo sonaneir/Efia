@@ -8,7 +8,7 @@ import threading
 import zlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 APP = "efia"  # name of the .desktop file: this is how the system connects the window with its icon
 
 

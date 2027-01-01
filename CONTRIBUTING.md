@@ -4,7 +4,7 @@ Bug reports, ideas and code are welcome. For anything bigger than a small fix, p
 
 ## Set up
 
-Fork the repository, clone your fork and run the installer: `install_shortcuts.ps1` on Windows, `install_mac.sh` on macOS, `install_linux.sh` on Linux. Then start a separate copy that does not touch your own chats and settings, and open http://127.0.0.1:8799.
+Fork the repository, clone your fork and run the installer: `install/windows.ps1` on Windows, `install/mac.sh` on macOS, `install/linux.sh` on Linux. Then start a separate copy that does not touch your own chats and settings, and open http://127.0.0.1:8799.
 
 Windows (PowerShell):
 

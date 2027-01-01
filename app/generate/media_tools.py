@@ -5,8 +5,9 @@ import re
 import time
 import uuid
 
-from . import media, models_manager, speech
-from .builtin_tools import _fn
+from . import media, speech
+from ..models import models_manager
+from ..chat.builtin_tools import _fn
 
 _FORMAT = {"type": "string", "enum": ["square", "landscape", "portrait"], "description": "default square"}
 _PROMPT = {"type": "string", "description": "Detailed description IN ENGLISH: what is in the frame, style, light, angle, background"}

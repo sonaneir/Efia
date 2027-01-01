@@ -16,7 +16,7 @@ import time
 
 import httpx
 
-from .config import DATA
+from ..config import DATA
 
 DIR = DATA / "tor"
 EXE = DIR / "tor" / ("tor.exe" if sys.platform == "win32" else "tor")

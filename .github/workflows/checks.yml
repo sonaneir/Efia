@@ -41,22 +41,22 @@ jobs:
       - name: Install like a user (Windows)
         if: runner.os == 'Windows'
         shell: powershell
-        run: powershell -NonInteractive -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
+        run: powershell -NonInteractive -ExecutionPolicy Bypass -File .\install\windows.ps1
       - name: Install like a user (macOS)
         if: runner.os == 'macOS'
         run: |
-          ./install_mac.sh < /dev/null
+          ./install/mac.sh < /dev/null
           test -x "$HOME/Applications/Efia.app/Contents/MacOS/launcher"
       - name: Install like a user (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb desktop-file-utils
-          echo "packages before: $(EFIA_YES=1 ./install_linux.sh < /dev/null 2>&1 | tee install.txt | grep -i 'missing' | tr '\n' ' ')"
+          echo "packages before: $(EFIA_YES=1 ./install/linux.sh < /dev/null 2>&1 | tee install.txt | grep -i 'missing' | tr '\n' ' ')"
           cat install.txt
           echo "::notice::$(grep -i 'missing\|error\|Done' install.txt | head -c 1500 | tr '\n' '|')"
           desktop-file-validate "$HOME/.local/share/applications/efia.desktop"
-          test -z "$("$PY" app/linuxdesk.py check)"
+          test -z "$("$PY" app/system/linuxdesk.py check)"
       - name: Every file compiles, the window package loads
         run: |
           "$PY" -m compileall -q main.py app tests examples

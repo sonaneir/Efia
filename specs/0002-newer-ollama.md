@@ -31,7 +31,7 @@ Updating Ollama without being asked.
 
 ## Plan
 
-`app/engine.py` reads which llama.cpp is inside an Ollama release and which formats that llama.cpp lists, and keeps the answer in `data/`. `app/catalog.py` filters by it, `app/setup.py` replaces Ollama, `static/app.js` shows the buttons. Risk: the lists move to another place. Then the answer is “unknown” and Efia behaves as before.
+`app/models/engine.py` reads which llama.cpp is inside an Ollama release and which formats that llama.cpp lists, and keeps the answer in `data/`. `app/models/catalog.py` filters by it, `app/system/setup.py` replaces Ollama, `static/app.js` shows the buttons. Risk: the lists move to another place. Then the answer is “unknown” and Efia behaves as before.
 
 ## Tasks
 

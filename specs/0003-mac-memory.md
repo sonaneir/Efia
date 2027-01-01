@@ -27,7 +27,7 @@ Video memory of AMD and Intel cards on Windows.
 
 ## Plan
 
-`app/osinfo.py` reads the numbers without administrator rights and new packages, `app/sysmon.py` sends them, `app/catalog.py` searches for small models when memory is short.
+`app/system/osinfo.py` reads the numbers without administrator rights and new packages, `app/system/sysmon.py` sends them, `app/models/catalog.py` searches for small models when memory is short.
 
 ## Tasks
 
