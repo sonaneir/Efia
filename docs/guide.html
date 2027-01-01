@@ -68,15 +68,15 @@ cd Efia
 </table></div>
 <p class="note">A Mac shares one memory between everything, and macOS keeps it looking full on purpose. “5.6 of 8 GB used” does not mean that a model will not fit: macOS frees memory for it. Point at the RAM meter to see how much models may take.</p>
 <h3>Updating and deleting</h3>
-<p>Models update themselves once a day. A model that Efia downloaded and you have not used for 30 days is deleted, except the default one. Models you installed yourself are never touched. Both can be changed in <b>Settings → Models</b>.</p>
+<p>Models update themselves once a day. A model that Efia downloaded and you have not used for 30 days is deleted, except the default one. Models you installed yourself are never touched. Both can be changed in <b>Settings → Models</b>, and any model can be deleted there by hand.</p>
 <h3>“Needs newer Ollama”</h3>
 <p>Brand-new models may need a newer Ollama. Efia says so and offers <b>Update Ollama</b> or <b>Later</b>. If no version of Ollama can run the model yet, Efia says that too, so you don't update for nothing.</p>
 </section>
 
 <section id="web"><h2>Web search</h2>
-<p>Just ask. The model decides when to search, opens the pages it needs and names its sources. To be explicit, write “find…” or “look up…”. To forbid it, switch off <b>Web search</b> under the input.</p>
+<p>Just ask. The model searches whenever the answer could have changed, opens the pages it needs and names its sources. To be explicit, write “find…” or “look up…”. To forbid it, switch off <b>Web search</b> under the input.</p>
 <figure><img loading="lazy" src="screenshots/live-light.png" alt="A search in progress"></figure>
-<p>Searches go to <a href="https://exa.ai">Exa</a> or <a href="https://parallel.ai">Parallel</a>, services made for AI programs, without an account. They see the query, and your address unless Tor or a proxy is on. Your own SearXNG address can be set in <b>Settings → Tools</b>.</p></section>
+<p>Searches go to <a href="https://exa.ai">Exa</a> or <a href="https://parallel.ai">Parallel</a>, services made for AI programs, without an account. If neither answers, DuckDuckGo or Bing is tried. They see the query, and your address unless Tor or a proxy is on. Your own SearXNG address can be set in <b>Settings → Tools</b>.</p></section>
 
 <section id="files"><h2>Files and commands</h2>
 <p>The model can read and write files in one folder, the workspace. Choose it in <b>Settings → Tools</b>. Other folders are closed until you allow them there. Try: “Create notes.md with a one-month Python study plan”.</p>
@@ -140,7 +140,7 @@ def door_code(room: str) -&gt; str:
 <section id="tor"><h2>Tor and proxy</h2>
 <p>Normally websites see your own address when the model searches. To hide it, turn on Tor in <b>Settings → Tools</b>. It is downloaded and started by Efia. If your provider blocks Tor, Efia tries bridges by itself.</p>
 <ul>
-<li>The shield under the message box says whether Tor works right now. Click it to see the reason and try again.</li>
+<li>The shield under the message box is green while Tor works and red when it does not. Click it to see the reason and try again.</li>
 <li>While Tor is not connected, search shows an error. It never falls back to your real address.</li>
 <li>Tor hides your address, not the text of the query. A name or address in it still gives you away.</li>
 <li>Ollama downloads models by itself, past Tor.</li>

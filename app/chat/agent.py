@@ -40,9 +40,12 @@ def _tool_guide(s):
     """Tell the model to use tools on its own (like Claude), and what the user switched off."""
     t, lines = s["tools"], []
     if t.get("web_search"):
-        lines.append("- web_search: on your own, without asking, when the answer depends on fresh or checkable facts: "
-                     "news, prices, rates, weather, software versions, schedules, people and companies, anything after your training date, "
-                     "or when you are not sure. Not needed for general knowledge, code, translation and reasoning.")
+        lines.append("- web_search: call it first, before writing anything, whenever the answer could have changed since your training: "
+                     "latest or current versions, news, prices, rates, weather, schedules, products, people, companies, anything recent. "
+                     "What you remember about such things is out of date, even if it feels certain. "
+                     "Not needed for general knowledge, code, translation and reasoning.")
+        lines.append("- Sources: name only pages that web_search or fetch_url returned in this chat. Never write a link from memory. "
+                     "When the results and your memory disagree, trust the results.")
     if t.get("fetch_url"):
         lines.append("- fetch_url: open a link the user gave, or the best search result, to answer precisely. Cite sources as links.")
     if t.get("read_file") or t.get("list_dir"):

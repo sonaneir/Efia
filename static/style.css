@@ -297,7 +297,7 @@ details.tool > summary { padding: 4px 0; }
 .q-x { border: 0; background: none; color: var(--text3); font-size: 16px; cursor: pointer; padding: 0 4px; }
 .q-x:hover { color: var(--text); }
 .send.queue-mode { background: var(--fill); color: var(--text); }
-.qtool { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid transparent;
+.qtool { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px; border-radius: 6px; border: 1px solid transparent;
   background: transparent; color: var(--text3); font: 500 12px var(--font); cursor: pointer; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text3) 60%, transparent); }
 .qtool svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .qtool:hover { background: var(--hover); color: var(--text2); }
@@ -473,7 +473,7 @@ dialog.mini .c-ok:hover { opacity: .9; background: var(--err); }
 #torStatus.tor-ready { color: var(--ok, #3fb950); }
 #torStatus.tor-error { color: var(--err); }
 #torStatus.tor-error .tor-bar { display: none; }
-.qtool.anon { color: var(--text3); }
+.qtool.anon { color: var(--text3); text-decoration: none; }  /* crossed out means switched off */
 .qtool.anon.ok { color: var(--ok); }
 .qtool.anon.bad { color: var(--err); }
 #torStatus code { display: block; margin: 4px 0 6px; font-size: 11px; color: var(--text2); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
