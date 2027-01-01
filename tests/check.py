@@ -5,11 +5,13 @@
 
 Uses its own temporary data folder; data/ is not touched.
 """
+import asyncio
 import base64
 import io
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -87,6 +89,42 @@ for line in sys.stdin:
 '''
 
 failed = []
+
+
+async def survives_drops():
+    """Breaks connections before they are accepted. Without app/winloop.py Python stops listening within a few hundred."""
+    async def answer(r, w):
+        try:
+            await r.read(1)
+            w.write(b"x")
+            await w.drain()
+        except OSError:
+            pass
+        w.close()
+    asyncio.get_running_loop().set_exception_handler(lambda *_: None)
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    where = server.sockets[0].getsockname()
+
+    def drop():
+        for _ in range(300):
+            with socket.socket() as k:
+                k.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+                try:
+                    k.connect(where)
+                except OSError:
+                    return
+
+    def alive():
+        try:
+            with socket.create_connection(where, 3) as k:
+                k.sendall(b"a")
+                return k.recv(1) == b"x"
+        except OSError:
+            return False
+    await asyncio.gather(*[asyncio.to_thread(drop) for _ in range(6)])
+    ok = await asyncio.to_thread(alive)
+    server.close()
+    return ok
 
 
 def check(name, ok, info=""):
@@ -321,6 +359,10 @@ def run(c, url, p, data):
         app = data / "Test.app"
         (app / "Contents" / "Resources").mkdir(parents=True)
         check("Mac icon is made once", macicon.refresh(app) and not macicon.refresh(app) and (app / "Contents/Resources/efia.icns").stat().st_size > 50000)
+    if sys.platform == "win32":
+        from app import winloop
+        winloop.install()
+        check("broken connections do not stop the server", asyncio.run(survives_drops()))
     check("no leftover temporary files", not list(data.rglob("*.tmp")))
 
 

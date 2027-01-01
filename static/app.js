@@ -150,11 +150,45 @@ function renderChat(chat) {
   scrollDown(true);
 }
 const SUGGESTIONS = [
-  { cls: "blue", icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', title: "Интернет", text: "Найди свежие новости про локальные LLM и кратко перескажи с источниками" },
-  { cls: "green", icon: '<svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>', title: "Файлы", text: "Создай в рабочей папке файл notes.md с планом изучения Python на месяц" },
-  { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", text: "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон" },
-  { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", text: "Используя скилл web-research, сравни Ollama и LM Studio" },
+  { cls: "blue", icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', title: "Интернет", texts: [
+    "Найди свежие новости про локальные LLM и кратко перескажи с источниками",
+    "Найди три лучших ноутбука до 1000 долларов и сравни их в таблице",
+    "Что нового в науке за эту неделю? Пять пунктов с ссылками",
+    "Составь план поездки в Лиссабон на три дня с адресами",
+    "Найди простой рецепт рамена и перечисли, что купить",
+    "Какие фильмы этого года хвалят критики? Коротко, о чём каждый"] },
+  { cls: "green", icon: '<svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>', title: "Файлы", texts: [
+    "Создай в рабочей папке файл notes.md с планом изучения Python на месяц",
+    "Посмотри файлы в рабочей папке и коротко расскажи, что в них",
+    "Создай файл budget.csv с таблицей расходов на месяц",
+    "Напиши страницу-визитку и сохрани её в файл index.html",
+    "Сохрани в файл workout.md план тренировок дома на две недели",
+    "Напиши скрипт на Python, который переименует фото по дате, и сохрани его"] },
+  { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", texts: [
+    "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон",
+    "Нарисуй маяк на скале во время заката, масляная живопись",
+    "Нарисуй кота-космонавта, который смотрит на Землю",
+    "Нарисуй минималистичный постер с горами и туманом",
+    "Нарисуй улицу Токио ночью, неон отражается в лужах",
+    "Нарисуй дом на дереве в осеннем лесу, акварель"] },
+  { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", texts: [
+    "Используя скилл web-research, сравни Ollama и LM Studio",
+    "Используя скилл web-research, сравни электромобили и гибриды",
+    "Используя скилл web-research, узнай, полезен ли кофе для здоровья",
+    "Используя скилл web-research, сравни Python и Go для новичка",
+    "Используя скилл web-research, проверь, правда ли, что у золотой рыбки короткая память",
+    "Используя скилл web-research, сравни Obsidian и Notion для заметок"] },
 ];
+// every new screen takes the next text of each subject: a shuffled deck, no repeats until it runs out
+const decks = SUGGESTIONS.map(() => []), lastShown = [];
+function nextText(i) {
+  const all = SUGGESTIONS[i].texts;
+  if (!decks[i].length) {
+    decks[i] = all.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (decks[i].at(-1) === lastShown[i]) decks[i].reverse();
+  }
+  return lastShown[i] = decks[i].pop();
+}
 // errors that a newer Ollama may cure, also as they were written in older chats and by Ollama itself
 const OLD_OLLAMA = /unknown (?:model architecture|pre-tokenizer)|requires a newer version of Ollama|Установленная Ollama не знает формат/;
 const archIn = text => (text.match(/unknown model architecture: '([^']+)'/) || text.match(/не знает формат этой модели \(([^)?]+)\)/) || [])[1] || "";
@@ -203,14 +237,15 @@ function ollamaFix(arch, onDone) {
 }
 const emptyEl = () => {
   const d = document.createElement("div"); d.className = "empty"; d.id = "empty";
+  const texts = SUGGESTIONS.map((_, i) => nextText(i));
   d.innerHTML = `<h1>Чем помочь?</h1>
     <p>Локальная модель с доступом в интернет, MCP-серверами и скиллами.</p>
     <div id="setup" hidden></div>
     <div class="cards">${SUGGESTIONS.map((x, i) => `
       <button class="card ${x.cls}" data-i="${i}"><span class="card-icon">${x.icon}</span>
-        <span class="card-title">${x.title}</span><span class="card-text">${escapeHtml(x.text)}</span></button>`).join("")}</div>`;
+        <span class="card-title">${x.title}</span><span class="card-text">${escapeHtml(texts[i])}</span></button>`).join("")}</div>`;
   d.querySelectorAll(".card").forEach(b => b.onclick = () => {
-    $("#input").value = t(SUGGESTIONS[+b.dataset.i].text); autosize(); $("#input").focus();
+    $("#input").value = t(texts[+b.dataset.i]); autosize(); $("#input").focus();
   });
   setTimeout(checkSetup, 0);
   return d;
@@ -853,9 +888,20 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   if (b.dataset.tab !== "skills") closeSkillEditor();
 });
 // ------------------------------------------------------------------ theme, sidebar, updates
+let themeNext = null;  // the browser paints the new theme a moment after the click
 $("#themeBtn").onclick = async () => {
-  paintTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
-  settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: document.documentElement.dataset.pref }) });
+  const root = document.documentElement, next = (themeNext || root.dataset.theme) === "dark" ? "light" : "dark";
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) paintTheme(next);
+  else {
+    themeNext = next;
+    const r = $("#themeBtn").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const view = document.startViewTransition(() => { paintTheme(next); if (themeNext === next) themeNext = null; });
+    view.ready.then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+      { duration: 480, easing: "cubic-bezier(.4, 0, .2, 1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});  // a quick second click skips the first
+    view.finished.catch(() => {});
+  }
+  settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ theme: next }) });
 };
 $("#sideBtn").onclick = async () => {
   const hidden = document.body.classList.toggle("no-side"); closeChatMenu();
