@@ -63,6 +63,8 @@
     <div id="sysmon" hidden>
       <div class="sm" data-k="ram"><span class="sm-l">RAM</span><span class="sm-bar"><i></i></span><span class="sm-v"></span></div>
       <div class="sm" data-k="gpu"><span class="sm-l">VRAM</span><span class="sm-bar"><i></i></span><span class="sm-v"></span></div>
+      <div class="sm pct" data-k="cpu" hidden><span class="sm-l">CPU</span><span class="sm-v"></span></div>
+      <div class="sm pct" data-k="load" hidden><span class="sm-l">GPU</span><span class="sm-v"></span></div>
     </div>
     <div class="winctl">
       <button data-win="minimize" title="Свернуть"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
@@ -145,7 +147,8 @@
   <section data-pane="models" hidden>
     <div class="cat-head">
       <div><div class="src-title">Свежие модели без цензуры</div>
-        <div class="hint" id="catHint">Подборка с Hugging Face: популярные за последние полгода, квантизация подобрана под вашу видеокарту.</div></div>
+        <div class="hint" id="catHint">Подборка с Hugging Face: популярные за последние полгода, квантизация подобрана под вашу видеокарту.</div>
+        <p id="catMac" class="hint" hidden></p></div>
       <button id="catRefresh" type="button" class="ghost small">Обновить</button>
     </div>
     <div id="catalogList"></div>

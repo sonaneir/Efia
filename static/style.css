@@ -466,6 +466,8 @@ button.done { color: var(--ok); }
 #sysmon .sm-bar i { display: block; height: 100%; width: 0; background: var(--text2); border-radius: 2px; transition: width .6s, background .3s; }
 #sysmon .sm.warn .sm-bar i { background: var(--warn); } #sysmon .sm.warn .sm-v { color: var(--warn); }
 #sysmon .sm.full .sm-bar i { background: var(--err); } #sysmon .sm.full .sm-v { color: var(--err); }
+#sysmon .pct .sm-v { min-width: 30px; }
+@media (max-width: 1240px) { body:not(.apple) #sysmon .pct { display: none; } }
 @media (max-width: 900px) { #sysmon .sm-bar { display: none; } }
 
 /* chat search */

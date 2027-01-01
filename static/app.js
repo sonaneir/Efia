@@ -1195,6 +1195,9 @@ async function loadCatalog(force = false) {
   catch (e) { $("#catalogList").innerHTML = `<p class="err">${escapeHtml(e.message)}</p>`; return; }
   if (d.hw?.gpu) $("#catHint").textContent = `Подборка с Hugging Face: популярные за полгода, квантизация под ${d.hw.gpu} (${d.hw.vram_gb} ГБ).` +
     (d.fetched ? ` Обновлено ${new Date(d.fetched * 1000).toLocaleDateString()}.` : "");
+  const mac = d.hw?.unified;
+  $("#catMac").hidden = !mac;
+  if (mac) $("#catMac").textContent = `Память Mac общая: моделям доступно до ${d.hw.vram_gb} ГБ из ${d.hw.ram_gb} ГБ. Если память выглядит занятой, это нормально: macOS освободит её для модели. Закройте лишние программы, если ответы медленные.`;
   const jobs = {}; try { for (const p of (await api("/api/ollama/models")).pending || []) jobs[p.name] = p.job; } catch {}
   const rows = (d.items || []).map(x => {
     const p = prettyModel(x.pull), j = jobs[x.pull];
@@ -1205,7 +1208,7 @@ async function loadCatalog(force = false) {
       <div class="m-main"><div class="mm-name">${escapeHtml(p.title)}${x.new && !x.installed ? '<span class="tag new">новая</span>' : ""}</div>
         <div class="mm-desc">${escapeHtml(x.summary)}</div>
         <div class="mm-tags">${modelTags(x.tags)}</div>
-        <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
+        <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(mac && x.fit === "gpu" ? "поместится в память" : FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
       ${btn}</div>`;
   }).join("");
   $("#catalogList").innerHTML = rows ? (d.error ? `<p class="err">Не удалось обновить: ${escapeHtml(d.error)}</p>` : "") + rows
@@ -1406,14 +1409,19 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   // binary GB with one decimal, the same numbers Task Manager shows (14,8 of 15,9 GB)
   const fmt = new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const box = $("#sysmon"), gb = b => fmt.format(Math.round(b / 2 ** 30 * 10) / 10);
-  function put(k, used, total, tip) {
+  function pct(k, v, tip) {
+    const el = box.querySelector(`[data-k="${k}"]`);
+    el.hidden = v == null;
+    if (v != null) { el.querySelector(".sm-v").textContent = v + "%"; el.title = tip; }
+  }
+  function put(k, used, total, tip, level) {
     const el = box.querySelector(`[data-k="${k}"]`);
     if (!total) { el.hidden = true; return; }
     const pct = used / total * 100;
     el.hidden = false;
     el.querySelector("i").style.width = pct.toFixed(1) + "%";
     el.querySelector(".sm-v").textContent = `${gb(used)}/${gb(total)} ГБ`;
-    el.classList.toggle("warn", pct >= 80 && pct < 93); el.classList.toggle("full", pct >= 93);
+    el.classList.toggle("warn", level ? level === 2 : pct >= 80 && pct < 93); el.classList.toggle("full", level ? level > 2 : pct >= 93);
     el.title = tip;
   }
   async function tick() {
@@ -1424,7 +1432,13 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
           ? `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, в видеопамяти ${gb(m.vram)} ГБ — часть в RAM, медленнее`
           : `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, целиком в видеопамяти`).join("\n");
         const tail = loaded ? "\n\nЗагружено:\n" + loaded : "\n\nМодели сейчас не загружены";
-        if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + tail);
+        const mac = d.apple;
+        document.body.classList.toggle("apple", !!mac);
+        const shared = mac ? `\nМоделям доступно до ${gb(mac.for_models)} ГБ. Память общая с видеоядром, занятую macOS освобождает сама` : "";
+        if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + shared + tail, mac?.pressure);
+        pct("cpu", d.cpu, `Загрузка процессора: ${d.cpu}%`);
+        const load = mac ? mac.load : d.gpu?.util;
+        pct("load", load, `Загрузка видеоядра: ${load}%`);
         const ov = (d.models || []).reduce((a, m) => a + (m.vram || 0), 0);
         const split = ov ? `\nOllama: ${gb(ov)} ГБ\nДругие программы и Windows: ${gb(Math.max(0, d.gpu?.used - ov))} ГБ` : "";
         if (d.gpu) put("gpu", d.gpu.used, d.gpu.total, `${d.gpu.name}\nВидеопамять: ${gb(d.gpu.used)} из ${gb(d.gpu.total)} ГБ · загрузка GPU ${d.gpu.util}%` + split + tail);

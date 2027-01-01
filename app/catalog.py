@@ -20,6 +20,8 @@ from .config import DATA
 FILE = DATA / "catalog.json"
 HF = "https://huggingface.co/api"
 SEARCHES = ("abliterated", "uncensored", "heretic")
+# the trending ones are mostly huge: a computer with little memory also needs the small ones
+SMALL_SEARCHES = ("abliterated 4B", "uncensored 4B", "heretic 4B", "abliterated 8B", "uncensored 8B", "abliterated 2B")
 MAX_AGE_DAYS = 180
 SHARD = re.compile(r"-\d{5}-of-\d{5}", re.I)
 QUANT = re.compile(r"((?:UD-)?(?:IQ\d_[A-Z]+|Q\d_K_[A-Z]+|Q\d_K|Q\d_\d|BF16|F16))", re.I)
@@ -80,6 +82,18 @@ def _plausible(q, size, params_b):
     return size / (params_b * 1e9 * per) >= 0.6  # only weeds out drafts/adapters; real files can be bigger (vision, MTP)
 
 
+def _budget(hw):
+    """Bytes for a model: (fully in video memory, with a part in RAM). Some memory is left for the context cache."""
+    gpu = max(hw["vram_gb"] - (1.0 if hw["vram_gb"] < 8 else 1.5), 0) * 2**30
+    return gpu, gpu + (0 if hw.get("unified") else hw["ram_gb"] * 0.5 * 2**30)
+
+
+def _too_big(name, hw):
+    """True when even the smallest file of this model cannot fit."""
+    params = model_traits._billions(name)[0]
+    return bool(params and params * 0.45e9 > _budget(hw)[1])
+
+
 def pick_quant(files, hw, params_b=None):
     """files: [(path, size)] of single-file GGUFs. Returns (quant, size_bytes, fit) or None."""
     by_q = {}
@@ -92,8 +106,7 @@ def pick_quant(files, hw, params_b=None):
                 continue
             if q not in by_q or "/" not in path:  # prefer files in the repo root
                 by_q[q] = size
-    budget = max(hw["vram_gb"] - 1.5, 0) * 2**30  # leave room for the context cache
-    spill = budget + (0 if hw.get("unified") else hw["ram_gb"] * 0.5 * 2**30)
+    budget, spill = _budget(hw)
     ranked = [q for q in QUALITY if q in by_q]
     for q in ranked:  # best quality that fits fully in video memory
         if q != "Q5_K_M" or by_q[q] < budget * 0.8:
@@ -124,7 +137,7 @@ async def build():
         c = httpx.AsyncClient(timeout=40 if proxy else 20, headers={"User-Agent": "Efia"},
                               proxy=proxy, trust_env=not proxy)
         results = []
-        for t in SEARCHES:  # one by one: gentler on rate limits
+        for t in SEARCHES + (SMALL_SEARCHES if _budget(hw)[1] < 9 * 2**30 else ()):  # one by one: gentler on rate limits
             try:
                 results.append(await _search(c, t))
             except Exception as e:
@@ -149,7 +162,7 @@ async def build():
                     age = (now - datetime.fromisoformat(m["createdAt"].replace("Z", "+00:00"))).days
                 except Exception:
                     continue
-                if age > MAX_AGE_DAYS:
+                if age > MAX_AGE_DAYS or _too_big(m["id"], hw):
                     continue
                 m["_base"] = _base_of(m)
                 cands[m["id"]] = m

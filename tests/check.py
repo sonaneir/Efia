@@ -257,6 +257,24 @@ def run(c, url, p, data):
     fast = time.time() - t < 4
     time.sleep(5)
     check("stop also stops the command", fast and not mark.exists(), (fast, mark.exists()))
+    # memory and processor in the header
+    c.get("/api/system")
+    time.sleep(1.5)
+    d = c.get("/api/system").json()
+    print("      " + json.dumps({k: d[k] for k in ("ram", "cpu", "gpu", "apple")}))
+    check("memory: used is less than total", 0 < d["ram"]["used"] < d["ram"]["total"], d["ram"])
+    check("processor load is a percentage", isinstance(d["cpu"], int) and 0 <= d["cpu"] <= 100, d["cpu"])
+    sys.path.insert(0, str(ROOT))
+    from app import catalog, osinfo
+    if osinfo.APPLE_SILICON:
+        check("Mac: memory for models and pressure are known", 0 < d["apple"]["for_models"] < d["ram"]["total"] and d["apple"]["pressure"] in (1, 2, 4), d["apple"])
+    check("Mac: graphics load is read", osinfo.parse_ioreg('"PerformanceStatistics" = {"Device Utilization %"=37,"In use system memory"=1}') == 37)
+    vm = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages wired down: 100000.\nAnonymous pages: 200000.\nPages purgeable: 10000.\nPages occupied by compressor: 50000."
+    check("Mac: used memory is read", osinfo.parse_vm_stat(vm, 8 * 2**30)["used"] == 340000 * 16384)
+    small, big = {"vram_gb": 5.3, "ram_gb": 8.0, "unified": True}, {"vram_gb": 15.9, "ram_gb": 63.1, "unified": False}
+    files = [("m-Q4_K_M.gguf", int(2.5e9)), ("m-Q5_K_M.gguf", int(2.9e9))]
+    check("8 GB Mac: small models are offered, huge ones are not", catalog._too_big("x/Big-27B-GGUF", small) and not catalog._too_big("x/Small-4B-GGUF", small)
+          and not catalog._too_big("x/Big-27B-GGUF", big) and catalog.pick_quant(files, small, 4)[2] == "gpu")
     check("no leftover temporary files", not list(data.rglob("*.tmp")))
 
 
