@@ -285,7 +285,7 @@ def catalog_seen():
 async def ollama_engine(arch: str = ""):
     """Would a newer Ollama help to run a model of this format?"""
     st = await setup.status()
-    return {**await engine.check(arch), "ollama": st["ollama"], "can_install": st["can_install"], "job": st["job"]}
+    return {**await engine.check(arch), "ollama": st["ollama"], "can_install": st["can_install"], "command": st["command"], "job": st["job"]}
 
 
 @app.post("/api/ollama/update")

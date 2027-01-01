@@ -55,6 +55,6 @@ def _apple():
 
 def _safe_gpu():
     try:
-        return _nvidia()
+        return _nvidia() or (osinfo.amd_linux() if sys.platform.startswith("linux") else None)
     except Exception:
         return None

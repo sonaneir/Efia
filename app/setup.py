@@ -16,6 +16,7 @@ from .config import DATA, load_settings
 job = {"status": "", "completed": 0, "total": 0, "error": ""}  # "" | downloading | installing | starting | error
 _task = None
 WIN_URL = "https://ollama.com/download/OllamaSetup.exe"
+LINUX_COMMAND = "curl -fsSL https://ollama.com/install.sh | sh"  # needs the password, so the user runs it
 MAC_URL = "https://ollama.com/download/Ollama-darwin.zip"
 
 
@@ -53,7 +54,8 @@ async def status():
     local = urlparse(_base()).hostname in ("localhost", "127.0.0.1", "::1")
     state = "running" if n is not None else "remote" if not local else "stopped" if find_ollama() else "missing"
     return {"ollama": state, "models": n or 0, "job": job if job["status"] else None,
-            "can_install": sys.platform in ("win32", "darwin"), "api": bool(load_settings().get("providers"))}
+            "can_install": sys.platform in ("win32", "darwin"),
+            "command": LINUX_COMMAND if sys.platform.startswith("linux") else "", "api": bool(load_settings().get("providers"))}
 
 
 def start(update=False):

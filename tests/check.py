@@ -277,6 +277,11 @@ def run(c, url, p, data):
     files = [("m-Q4_K_M.gguf", int(2.5e9)), ("m-Q5_K_M.gguf", int(2.9e9))]
     check("8 GB Mac: small models are offered, huge ones are not", catalog._too_big("x/Big-27B-GGUF", small) and not catalog._too_big("x/Small-4B-GGUF", small)
           and not catalog._too_big("x/Big-27B-GGUF", big) and catalog.pick_quant(files, small, 4)[2] == "gpu")
+    card = data / "drm" / "card1" / "device"
+    card.mkdir(parents=True)
+    for k, v in (("mem_info_vram_total", 16 * 2**30), ("mem_info_vram_used", 2**30), ("gpu_busy_percent", 12)):
+        (card / k).write_text(f"{v}\n")
+    check("Linux: AMD card is read", osinfo.amd_linux(data / "drm") == {"name": "AMD Radeon", "total": 16 * 2**30, "used": 2**30, "util": 12})
     # a model in a format the installed Ollama does not know
     import asyncio
     from app import engine, providers

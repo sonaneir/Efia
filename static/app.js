@@ -165,6 +165,7 @@ function addError(block, text) {
   block.append(e);
   if (old) block.append(ollamaFix(arch));
 }
+const copyCommand = cmd => ["Копировать команду", "primary", async () => toast(await copyText(cmd) ? "Скопировано ✓" : "Не удалось скопировать")];
 // says what to do about a model the installed Ollama cannot run: update it, or pick another model
 function ollamaFix(arch, onDone) {
   const box = document.createElement("div"); box.className = "ofix"; box.hidden = true;
@@ -181,6 +182,7 @@ function ollamaFix(arch, onDone) {
     if (d.job && d.job.status !== "error") return watch();
     if (d.there === false) return show(`Эту модель пока не запускает ни одна версия Ollama, даже новейшая ${d.latest}. Выберите другую модель.`, [["Выбрать модель", "primary", openModelsTab], later]);
     if (!d.newer && (d.here || d.latest)) return show(d.here ? "Ollama уже обновлена. Отправьте запрос ещё раз." : `У вас новейшая Ollama ${d.installed}, и эту модель она пока не запускает. Выберите другую модель.`, d.here ? [] : [["Выбрать модель", "primary", openModelsTab], later]);
+    if (d.command && d.ollama !== "remote") return show(`Обновите Ollama командой в терминале: ${d.command}`, [copyCommand(d.command), later]);
     if (d.ollama === "remote" || !d.can_install) return show("Обновите Ollama на том компьютере, где она работает", [later]);
     show(d.latest ? `Нужна более новая Ollama: установлена ${d.installed}, доступна ${d.latest}.` : "Нужна более новая Ollama.", [["Обновить Ollama", "primary", start], later]);
   }
@@ -1392,9 +1394,10 @@ async function checkSetup() {
     <div class="m-main"><div class="mm-name">${title}</div><div class="mm-desc">${escapeHtml(text)}</div>${bar != null ? `<span class="tor-bar"><i style="width:${bar}%"></i></span>` : ""}</div>${btn}</div>`;
   const oText = up ? "установлена и работает" : j?.error ? j.error
     : busy ? ({ installing: "устанавливаю", starting: "запускаю" }[j.status] || `загрузка ${pct}%`)
-    : s.ollama === "stopped" ? "установлена, но не запущена" : "бесплатная программа, которая запускает модели на вашем компьютере";
+    : s.ollama === "stopped" ? "установлена, но не запущена" : s.command ? `Выполните в терминале: ${s.command}` : "бесплатная программа, которая запускает модели на вашем компьютере";
   const oBtn = up || busy ? "" : s.ollama === "stopped" ? `<button type="button" class="primary small" data-setup="ollama">Запустить</button>`
     : s.can_install ? `<button type="button" class="primary small" data-setup="ollama">Установить</button>`
+    : s.command ? `<button type="button" class="primary small" data-copycmd="${escapeHtml(s.command)}">Копировать команду</button>`
     : `<a class="btn-like small" href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a>`;
   const pulling = job && job.job.status !== "error";
   const mText = pulling ? `${prettyModel(job.name).title}: ${jobText(job.job)}` : job?.job.error ? job.job.error
@@ -1409,6 +1412,7 @@ async function checkSetup() {
   setupTimer = setTimeout(checkSetup, busy || pulling ? 1000 : 3000);
 }
 document.addEventListener("click", async e => {
+  const k = e.target.closest("[data-copycmd]"); if (k) return copyCommand(k.dataset.copycmd)[2]();
   const b = e.target.closest("[data-setup]"); if (!b) return;
   if (b.dataset.setup === "choose") return openModelsTab();
   b.disabled = true;
@@ -1421,10 +1425,10 @@ document.addEventListener("click", async e => {
 document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => window.pywebview?.api?.[b.dataset.win]?.());
 document.querySelector(".brandbar").ondblclick = e => { if (!e.target.closest("button")) window.pywebview?.api?.maximize?.(); };
 $("header").ondblclick = e => { if (e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
-// on a Mac the window keeps its native title bar and edges, so ours stay hidden
-const IS_MAC = /Mac/.test(navigator.platform);
+// on a Mac and on Linux the window keeps its native title bar and edges, so ours stay hidden
+const OWN_FRAME = /Win/.test(navigator.platform);
 window.addEventListener("pywebviewready", async () => {
-  if (IS_MAC) return;
+  if (!OWN_FRAME) return;
   document.body.classList.add("native");
   document.body.classList.toggle("maxed", !!await window.pywebview.api.is_maximized());  // also after a page reload
 });

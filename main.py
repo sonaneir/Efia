@@ -193,7 +193,8 @@ def _set_clipboard(text):
         return subprocess.run(["pbcopy"], input=text.encode("utf-8"),
                               env={**os.environ, "LC_CTYPE": "UTF-8"}).returncode == 0
     if sys.platform != "win32":
-        return False
+        from app import linuxdesk
+        return linuxdesk.copy(text)
     import ctypes
     from ctypes import wintypes
     u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
@@ -344,6 +345,9 @@ def _theme_bg():
         import subprocess
         r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True)
         return "#141415" if "Dark" in r.stdout else "#f4f3f0"
+    else:
+        from app import linuxdesk
+        return "#141415" if linuxdesk.dark() else "#f4f3f0"
     return "#141415"
 
 
@@ -370,7 +374,13 @@ APP_ID = "Efia.Desktop"  # keep in sync with install_shortcuts.ps1
 
 def _single_instance():
     """True if we are the only Efia window. Otherwise bring the running one to the front."""
-    if sys.platform != "win32" or "--server" in sys.argv or "--browser" in sys.argv:
+    if "--server" in sys.argv or "--browser" in sys.argv:
+        return True
+    if sys.platform.startswith("linux"):
+        from app import linuxdesk
+        from app.config import DATA
+        return linuxdesk.single_instance(DATA)
+    if sys.platform != "win32":  # macOS itself keeps one copy of an app
         return True
     import ctypes
     k = ctypes.windll.kernel32
@@ -449,12 +459,16 @@ def main():
             import webview
             api = WindowApi()
             bg = _theme_bg()
-            mac = sys.platform == "darwin"  # native title bar there: our frameless window code is Windows-only
+            mac = sys.platform == "darwin"  # native title bar there and on Linux: our frameless window code is Windows-only
             if mac:
                 _mac_identity()
+            linux = sys.platform.startswith("linux")
+            if linux:
+                from app import linuxdesk
+                linuxdesk.identity()
             win = webview.create_window("Efia", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
                                         min_size=(820, 560), hidden=True,
-                                        background_color=bg, frameless=not mac, easy_drag=False, js_api=api,
+                                        background_color=bg, frameless=sys.platform == "win32", easy_drag=False, js_api=api,
                                         text_select=True)
             api._win = win
             box["close"] = win.destroy
@@ -484,6 +498,8 @@ def main():
                 if maxed:
                     api.maximize()
 
+            if linux:
+                linuxdesk.on_second_start.append(lambda: (win.restore(), win.show()))
             win.events.loaded += on_loaded
             win.events.closing += _save_geometry
             if mac:
@@ -501,7 +517,10 @@ def main():
                     win.load_html("<body style='font:14px system-ui;padding:30px'>Efia could not start. Details: data/localmind.log</body>")
                     win.show()
 
-            webview.start(go)
+            if linux:
+                webview.start(go, gui="qt", icon=os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.png"))
+            else:
+                webview.start(go)
             if box.get("server"):
                 box["server"].should_exit = True
             t.join(5)

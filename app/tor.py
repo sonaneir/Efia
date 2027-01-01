@@ -5,6 +5,7 @@ import asyncio
 import atexit
 import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
@@ -131,6 +132,11 @@ def _torrc(mode):
     return f
 
 
+def _env():
+    """On Linux Tor's own libraries lie next to it and are not found by themselves."""
+    return {**os.environ, "LD_LIBRARY_PATH": str(EXE.parent)} if sys.platform.startswith("linux") else None
+
+
 def _kill():
     global _proc
     if _proc and _proc.poll() is None:
@@ -171,7 +177,7 @@ async def _try(mode):
     _set("starting", {"direct": "Подключаюсь к Tor…", "obfs4": "Tor заблокирован, пробую мосты obfs4…",
                       "snowflake": "Пробую мосты snowflake…"}[mode], progress=0, mode=mode)
     _proc = subprocess.Popen([str(EXE), "-f", str(_torrc(mode))], cwd=str(EXE.parent), stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **_no_window())
+                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=_env(), **_no_window())
     last = [time.time()]
     threading.Thread(target=_reader, args=(_proc, last), daemon=True).start()
     while True:

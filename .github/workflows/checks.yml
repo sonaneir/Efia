@@ -3,7 +3,7 @@ name: Checks
 on:
   pull_request:
   push:
-    branches: [main, project-setup]
+    branches: [main, release-1.2]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
         python: ["3.11", "3.13"]
     env:
       PYTHONUTF8: "1"
@@ -47,6 +47,14 @@ jobs:
         run: |
           ./install_mac.sh < /dev/null
           test -x "$HOME/Applications/Efia.app/Contents/MacOS/launcher"
+      - name: Install like a user (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64 libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 desktop-file-utils
+          ./install_linux.sh < /dev/null
+          desktop-file-validate "$HOME/.local/share/applications/efia.desktop"
+          test -z "$("$PY" app/linuxdesk.py check)"
       - name: Every file compiles, the window package loads
         run: |
           "$PY" -m compileall -q main.py app tests examples
@@ -54,6 +62,48 @@ jobs:
       - name: Server checks
         run: |
           "$PY" tests/check.py
+      - name: The window opens
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sysctl kernel.apparmor_restrict_unprivileged_userns || true
+            xvfb-run -a "$PY" tests/check_window.py
+          else
+            "$PY" tests/check_window.py
+          fi
+      - name: PROBE Tor and engines start on Linux
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        continue-on-error: true
+        env:
+          LOCALMIND_DATA: /tmp/probe
+        run: |
+          sudo apt-get install -y -q libvulkan1 libgomp1
+          "$PY" - <<'P'
+          import asyncio, subprocess, zipfile, tarfile, urllib.request, pathlib
+          from app import tor, media
+          async def go():
+              async def t():
+                  tor.start()
+                  for _ in range(90):
+                      await asyncio.sleep(1)
+                      if tor.ready() or tor.status()["state"] == "error": break
+                  print("TOR", tor.status()); tor._kill()
+              await t()
+          asyncio.run(go())
+          print("KIND", media.engine_kind())
+          P
+          "$PY" - <<'P'
+          import subprocess, urllib.request
+          from app import media
+          media.DIR.mkdir(parents=True, exist_ok=True)
+          for e in ("sd", "llama"):
+              files = media._ENGINES[e]["linux"]
+              for n, size, sha in files:
+                  urllib.request.urlretrieve(media.ENGINE_URL[e] + n, media.DIR / n)
+                  assert media._sha256(media.DIR / n) == sha
+              media._unpack([media.DIR / files[0][0]], e)
+              r = subprocess.run([str(media._exe(e)), "--version"], capture_output=True, text=True)
+              print("ENGINE", e, media._exe(e), r.returncode, (r.stdout + r.stderr)[-400:])
+          P
       - name: Update button checks
         run: |
           "$PY" tests/check_update.py

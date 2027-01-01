@@ -108,6 +108,23 @@ def memory_pressure():
         return None
 
 
+def amd_linux(root="/sys/class/drm"):
+    """AMD card on Linux: {'name', 'used', 'total', 'util'}, or None. Graphics built into a processor is skipped: its own memory is tiny."""
+    from pathlib import Path
+    best = None
+    for d in Path(root).glob("card*/device"):
+        try:
+            total = int((d / "mem_info_vram_total").read_text())
+            if total < 3 * 2**30 or (best and total <= best["total"]):
+                continue
+            busy = d / "gpu_busy_percent"
+            best = {"name": "AMD Radeon", "total": total, "used": int((d / "mem_info_vram_used").read_text()),
+                    "util": int(busy.read_text()) if busy.exists() else 0}
+        except (OSError, ValueError):
+            continue
+    return best
+
+
 def apple_gpu():
     """Apple Silicon has no separate video memory: the GPU may use about 2/3 of RAM (3/4 on big Macs)."""
     if not APPLE_SILICON:

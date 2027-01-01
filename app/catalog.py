@@ -52,6 +52,9 @@ def hardware():
     apple = None if vram else osinfo.apple_gpu()
     if apple:
         vram, gpu = apple["vram_gb"], apple["name"]
+    amd = osinfo.amd_linux() if not vram and not apple and sys.platform.startswith("linux") else None
+    if amd:
+        vram, gpu = amd["total"] / 2**30, amd["name"]
     mem = osinfo.ram()
     ram = mem["total"] / 2**30 if mem else 0.0
     _hw = {"vram_gb": round(vram, 1), "ram_gb": round(ram, 1), "gpu": gpu,
