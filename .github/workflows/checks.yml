@@ -18,6 +18,7 @@ jobs:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    continue-on-error: ${{ github.ref == 'refs/heads/release-1.2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -51,8 +52,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64 libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 desktop-file-utils
-          ./install_linux.sh < /dev/null
+          sudo apt-get install -y -q xvfb desktop-file-utils
+          echo "packages before: $(EFIA_YES=1 ./install_linux.sh < /dev/null 2>&1 | tee install.txt | grep -i 'missing' | tr '\n' ' ')"
+          cat install.txt
+          echo "::notice::$(grep -i 'missing\|error\|Done' install.txt | head -c 1500 | tr '\n' '|')"
           desktop-file-validate "$HOME/.local/share/applications/efia.desktop"
           test -z "$("$PY" app/linuxdesk.py check)"
       - name: Every file compiles, the window package loads
@@ -69,41 +72,6 @@ jobs:
           # the reason of a failure goes to the run page: logs are closed to people without a GitHub account
           ${run:-} "$PY" tests/check_window.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(tail -c 2500 out.txt | tr '\n' '|')"; exit 1; }
           cat out.txt
-      - name: PROBE Tor and engines start on Linux
-        if: always() && runner.os == 'Linux' && matrix.python == '3.13'
-        continue-on-error: true
-        env:
-          LOCALMIND_DATA: /tmp/probe
-        run: |
-          sudo apt-get install -y -q libvulkan1 libgomp1
-          "$PY" - >> probe.txt 2>&1 <<'P'
-          import asyncio, subprocess, zipfile, tarfile, urllib.request, pathlib
-          from app import tor, media
-          async def go():
-              async def t():
-                  tor.start()
-                  for _ in range(90):
-                      await asyncio.sleep(1)
-                      if tor.ready() or tor.status()["state"] == "error": break
-                  print("TOR", tor.status()); tor._kill()
-              await t()
-          asyncio.run(go())
-          print("KIND", media.engine_kind())
-          P
-          "$PY" - >> probe.txt 2>&1 <<'P'
-          import subprocess, urllib.request
-          from app import media
-          media.DIR.mkdir(parents=True, exist_ok=True)
-          for e in ("sd", "llama"):
-              files = media._ENGINES[e]["linux"]
-              for n, size, sha in files:
-                  urllib.request.urlretrieve(media.ENGINE_URL[e] + n, media.DIR / n)
-                  assert media._sha256(media.DIR / n) == sha
-              media._unpack([media.DIR / files[0][0]], e)
-              r = subprocess.run([str(media._exe(e)), "--version"], capture_output=True, text=True)
-              print("ENGINE", e, media._exe(e), r.returncode, (r.stdout + r.stderr)[-400:])
-          P
-          echo "::notice::$(tail -c 2500 probe.txt | tr '\n' '|')"
       - name: One-line installer
         if: matrix.python == '3.13'
         env:

@@ -1,5 +1,4 @@
 """Linux: entry in the applications menu, one window at a time, and the system libraries the window needs."""
-import ctypes.util
 import os
 import shutil
 import socket
@@ -11,13 +10,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = "efia"  # name of the .desktop file: this is how the system connects the window with its icon
-# what Qt and its browser load from the system and pip does not bring
-LIBS = ("xcb-cursor", "xkbcommon-x11", "xcb-icccm", "xcb-keysyms", "xcb-image", "xcb-render-util", "nss3", "asound", "EGL", "GL",
-        "Xcomposite", "Xdamage", "Xrandr", "Xtst", "xkbfile")
 
 
 def missing():
-    return [x for x in LIBS if not ctypes.util.find_library(x)]
+    """System libraries that Qt and its browser need and this system does not have: pip does not bring them."""
+    import PyQt6
+    qt = Path(PyQt6.__file__).parent / "Qt6"
+    found = set()
+    for f in ("plugins/platforms/libqxcb.so", "lib/libQt6WebEngineCore.so.6", "lib/libQt6Gui.so.6", "lib/libQt6Multimedia.so.6"):
+        if (qt / f).exists():
+            out = subprocess.run(["ldd", str(qt / f)], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
+            found |= {line.split()[0] for line in out.splitlines() if "not found" in line and line.startswith("\t")}
+    return sorted(found)
 
 
 def _share():

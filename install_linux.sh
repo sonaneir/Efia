@@ -5,7 +5,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 venv="$root/.venv"
 
-ask() {  # no terminal (a script runs us): never install system packages
+ask() {  # no terminal (a script runs us): never install system packages, unless EFIA_YES=1 says so
+  [ "${EFIA_YES:-}" != 1 ] || return 0
   [ -t 0 ] || return 1
   read -r -p "$1 [Y/n] " a
   case "$a" in [Nn]*) return 1;; esac
@@ -50,11 +51,13 @@ echo "Installing dependencies (about 200 MB, the window is drawn by Qt) ..."
 missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
 if [ -n "$missing" ]; then
   echo "Missing system libraries: $missing"
-  packages "libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64 libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1" \
+  packages "libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-xkb1 libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 libdbus-1-3 libfontconfig1 libnss3 libasound2t64 libegl1 libgl1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1" \
            "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil nss alsa-lib libglvnd-egl libXcomposite libXdamage libXrandr libXtst libxkbfile" \
            "xcb-util-cursor libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil nss alsa-lib libglvnd libxcomposite libxdamage libxrandr libxtst libxkbfile" \
            "libxcb-cursor0 libxkbcommon-x11-0 mozilla-nss libasound2 libXcomposite1 libXdamage1 libXrandr2 libXtst6 libxkbfile1" \
-    || echo "Without them Efia opens in your browser instead of its own window."
+    || true
+  missing="$("$venv/bin/python" "$root/app/linuxdesk.py" check || true)"
+  [ -z "$missing" ] || echo "Still missing: $missing. Until they are there, Efia opens in your browser instead of its own window."
 fi
 
 "$venv/bin/python" "$root/app/linuxdesk.py" install
@@ -64,6 +67,6 @@ if ! command -v ollama >/dev/null; then
   echo
   echo "Ollama runs the models and is not installed yet. Its official installer asks for your password (sudo):"
   echo "  curl -fsSL https://ollama.com/install.sh | sh"
-  if ask "Run it now?"; then curl -fsSL https://ollama.com/install.sh | sh; fi
+  if [ "${EFIA_YES:-}" != 1 ] && ask "Run it now?"; then curl -fsSL https://ollama.com/install.sh | sh; fi
 fi
 echo "Done. Open Efia from the applications menu or run: $root/run.sh"
