@@ -15,8 +15,8 @@
 </div>
 
 <div align="center">
-  <a href="docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
-  <p><sub><a href="docs/trailer.mp4">Watch the trailer with sound</a> (52 seconds)</sub></p>
+  <a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4"><img src="docs/trailer.webp" width="880" alt="Efia trailer"></a>
+  <p><sub><a href="https://cdn.jsdelivr.net/gh/sonaneir/Efia@main/docs/trailer.mp4">Watch the trailer with sound</a> (52 seconds)</sub></p>
 </div>
 
 ![An answer with web search](docs/screenshots/chat.png)
