@@ -1,0 +1,68 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+      PY: ${{ startsWith(matrix.os, 'windows') && '.venv/Scripts/python.exe' || '.venv/bin/python' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # the installers use an existing .venv, so this decides the Python version
+      - run: python -m venv .venv
+      - name: Install like a user (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NonInteractive -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
+      - name: Install like a user (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./install_mac.sh < /dev/null
+          test -x "$HOME/Applications/Efia.app/Contents/MacOS/launcher"
+      - name: Every file compiles, the window package loads
+        run: |
+          "$PY" -m compileall -q main.py app tests examples
+          "$PY" -c "import webview, socks"
+      - name: Server checks
+        run: |
+          "$PY" tests/check.py
+      - name: Update button checks
+        run: |
+          "$PY" tests/check_update.py
+
+  # one name to require before merging, whatever the matrix looks like
+  checks:
+    name: All checks
+    if: always()
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success

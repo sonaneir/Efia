@@ -1,0 +1,46 @@
+name: Something is broken
+description: An error, a wrong result or a strange look
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to repeat it
+      placeholder: |
+        1. Open ...
+        2. Press ...
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows 11, Windows 10, macOS with Apple Silicon, macOS with Intel]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Efia version
+      description: At the bottom left of the window.
+      placeholder: 1.1.1
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and graphics card
+      placeholder: qwen3:8b, RTX 4060 8 GB
+  - type: textarea
+    id: log
+    attributes:
+      label: Errors from the log
+      description: "The last lines of `data/localmind.log`. Look through them first and remove anything private: this page is public."
+      render: text
