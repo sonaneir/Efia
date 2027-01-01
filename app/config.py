@@ -23,8 +23,7 @@ DEFAULT_SYSTEM = (
 
 DEFAULTS = {
     "base_url": "http://localhost:11434",   # local models: Ollama
-    "api_url": "",                   # optional API models: any OpenAI-compatible server (OpenRouter, LM Studio, vLLM…)
-    "api_key": "",                   # key for api_url
+    "providers": [],                 # more model sources, OpenAI-compatible: [{"id", "name", "url", "key"}]
     "disabled_skills": [],
     "suggest_models": True,          # remind about fresh uncensored models
     "model": "",
@@ -49,6 +48,8 @@ DEFAULTS = {
         "write_file": True,
         "generate_image": True,
         "generate_video": True,
+        "generate_speech": True,
+        "generate_sound": True,
         "run_command": False,
     },
 }
@@ -66,7 +67,9 @@ def load_settings() -> dict:
                 s["workspace"] = str(WORKSPACE)
             if saved.get("provider") == "openai" and not saved.get("api_url"):
                 # old single-provider setup: that server becomes the API source
-                s["api_url"], s["base_url"] = saved.get("base_url", ""), DEFAULTS["base_url"]
+                saved["api_url"], s["base_url"] = saved.get("base_url", ""), DEFAULTS["base_url"]
+            if saved.get("api_url") and "providers" not in saved:  # before several providers there was one address
+                s["providers"] = [{"id": "api", "name": "API", "url": saved["api_url"], "key": saved.get("api_key", "")}]
         except Exception:
             pass
     return s

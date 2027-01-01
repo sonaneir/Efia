@@ -15,6 +15,7 @@ import time
 import webbrowser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.pop("__PYVENV_LAUNCHER__", None)  # set by Efia.app on macOS; other Python programs we start must not inherit it
 if sys.stderr is None or sys.stdout is None:  # pythonw: no console; MCP stdio needs a real stderr
     _log = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "localmind.log"), "a", encoding="utf-8")
     sys.stdout = sys.stdout or _log

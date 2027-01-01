@@ -153,7 +153,7 @@ def tor_status():
 
 @app.get("/api/models")
 async def models():
-    """All models from both sources: local (Ollama) and API (OpenAI-compatible)."""
+    """All models: Ollama and the other providers (OpenAI-compatible, on this computer or on the internet)."""
     s = load_settings()
     out, errors = [], []
     local, api = await asyncio.gather(models_manager.list_models(s), providers.list_api_models(s),
@@ -163,12 +163,29 @@ async def models():
     else:
         out += [{"id": m["name"], "source": "local", "summary": m["summary"], "tags": m["tags"],
                  "params": m["params"], "size": m["size"], "same_as": m.get("same_as")} for m in local]
-    if isinstance(api, Exception):
-        errors.append(f"API: {type(api).__name__}: {api}")
-    else:
-        from .model_traits import describe
-        out += [{"id": providers.API_PREFIX + i, "source": "api", **describe(i)} for i in api]
+    from .model_traits import describe
+    for p, found in api:
+        if isinstance(found, Exception):
+            errors.append(f"{p['name']}: {type(found).__name__}: {found}")
+            continue
+        src = "server" if providers.is_local(p["url"]) else "api"
+        out += [{"id": f"{providers.API_PREFIX}{p['id']}::{i}", "source": src, "provider": p["name"], **describe(i)} for i in found]
     return {"models": out, "error": "; ".join(errors) if errors and not out else ""}
+
+
+@app.get("/api/providers/detect")
+async def providers_detect():
+    return await providers.detect()
+
+
+@app.post("/api/providers/check")
+async def providers_check(req: Request):
+    """Does the address and key typed in the settings work?"""
+    p = await req.json()
+    try:
+        return {"ok": True, "models": await providers.check(p)}
+    except Exception as e:
+        return {"ok": False, "error": (str(e) or type(e).__name__)[:300]}
 
 
 @app.post("/api/proxy/check")
@@ -571,7 +588,7 @@ async def send(cid: str, req: Request):
             q.put_nowait({"type": "error", "text": f"{type(e).__name__}: {e}"})
         finally:
             secs = round(time.time() - t0, 1)
-            by = media.NAMES["image" if direct["name"] == "generate_image" else "video"] if direct else s["model"]
+            by = media.NAMES[media_tools.pack_for(direct["name"], direct.get("args") or {})] if direct else s["model"]
             answers = [m for m in chat["messages"][start:] if m["role"] == "assistant"]
             if answers:
                 answers[-1]["meta"] = {"seconds": secs, "model": by}

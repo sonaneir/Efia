@@ -81,16 +81,20 @@ Close Efia, run `git pull` in its folder and run the install script again. Chats
 
 ![The model searches the web while the next message waits in the queue](docs/screenshots/live.png)
 
-### Pictures and video
+### Pictures, video and sound
 
-Ask “draw…” or “make a video…” and the result appears in the chat. Everything is computed on your machine. A picture can be saved, redone or animated.
+Ask “draw…”, “make a video…”, “read this aloud”, “voice a dialogue between…” or “make the sound of rain” and the result appears in the chat. Everything is computed on your machine. Results can be saved or redone, and a picture can be animated.
 
 | | Model | One-time download | On an RTX 5070 Ti 16 GB |
 |---|---|---|---|
 | Pictures up to 1280×720 or 1024×1024 | Z-Image Turbo | about 10 GB | 10–20 seconds |
-| Video up to 5 seconds | FastWan 2.2 5B | about 13 GB | 20–60 seconds |
+| Silent video up to 5 seconds | FastWan 2.2 5B | about 13 GB | 20–60 seconds |
+| Video with speech, effects and music up to 10 seconds; standalone sounds up to 15 | LTX-2.5 | about 32 GB | 45–100 seconds, sounds 30 |
+| Speech and dialogues in 30 languages | VoxCPM2 | about 3.6 GB | 5–10 seconds per line |
 
 Models are downloaded at the press of a button when first needed, or in **Settings → Models**. The chat model leaves memory while drawing, so the next answer starts with a pause. Lighter versions are used on cards with less than 10 GB. On a Mac this needs Apple Silicon and has not been tested yet.
+
+For a dialogue the chat model describes a voice for each character, and the character keeps it for the whole recording. The LTX-2.5 weights come under the [LTX community license](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x), which restricts commercial use by large companies.
 
 ![A picture in the chat](docs/screenshots/images.png)
 
@@ -104,7 +108,7 @@ The model decides when to search the web, open a page, or read or write a file i
 - Once a day Efia looks for popular uncensored models on Hugging Face and picks a size for your hardware.
 - Installed models update themselves. Those unused for 30 days are deleted, except the default one. The period can be changed and deletion can be turned off.
 - Memory is freed when you switch to a chat with another model or close the app.
-- Any OpenAI-compatible server can be connected: OpenRouter, LM Studio, vLLM.
+- Besides Ollama you can connect several other providers at once in **Settings → Connection**. Local programs (LM Studio, llama.cpp, vLLM, Jan, KoboldCpp) are found automatically while they run. Online services (OpenRouter, OpenAI, Google Gemini, Mistral, DeepSeek, Groq, xAI) need your key and receive the conversation.
 
 | Choosing a model | Recommended models |
 |---|---|
@@ -126,7 +130,7 @@ The light and dark themes follow the system. The language is chosen on the first
 
 ## Privacy
 
-Chats, settings and the API key are stored in the `data/` folder on your computer. A local model does not send them anywhere.
+Chats, settings and API keys are stored in the `data/` folder on your computer. A local model does not send them anywhere.
 
 This is what goes to the internet:
 
@@ -134,7 +138,7 @@ This is what goes to the internet:
 |---|---|---|
 | Web search, opening pages, the recommended models list | search engine, websites, Hugging Face | yes, with Tor or a proxy |
 | Downloading and updating models | Ollama, Hugging Face | no, Ollama does this |
-| Downloading Ollama and the picture and video models | GitHub, Hugging Face, ollama.com | no |
+| Downloading Ollama and the picture, video and sound models | GitHub, Hugging Face, ollama.com | no |
 | API models, if connected | their owner, including the message text | no |
 | MCP servers, if connected | depends on the server | no |
 
@@ -160,7 +164,9 @@ app/providers.py        answers from Ollama and OpenAI-compatible APIs
 app/builtin_tools.py    search, pages, files, commands
 app/models_manager.py   downloading, updating, deleting and unloading models
 app/catalog.py          recommended models from Hugging Face
-app/media.py            engine and models for pictures and video
+app/media.py            engines and models for pictures, video and sound
+app/speech.py           speech and dialogues
+app/winexe.py           Efia.exe for Windows
 app/media_tools.py      the “draw” and “make a video” tools
 app/titles.py           chat names
 app/setup.py            installing and starting Ollama

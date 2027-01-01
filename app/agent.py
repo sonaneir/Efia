@@ -53,12 +53,17 @@ def _tool_guide(s):
     if t.get("generate_image"):
         lines.append("- generate_image — когда просят нарисовать, сгенерировать или показать картинку. Картинка сразу появится в чате.")
     if t.get("generate_video"):
-        lines.append("- generate_video — когда просят видео, анимацию или оживить картинку.")
+        lines.append("- generate_video — когда просят видео, анимацию или оживить картинку. Может быть со звуком и репликами (sound: true).")
+    if t.get("generate_speech"):
+        lines.append("- generate_speech — когда просят озвучить, прочитать вслух, записать речь или диалог. Голоса придумывай сам; "
+                     "не имитируй голоса реальных людей.")
+    if t.get("generate_sound"):
+        lines.append("- generate_sound — когда просят звук, шум, эффект или короткую музыку без видео.")
     if t.get("run_command"):
         lines.append("- run_command — только когда без команды не обойтись; опасные команды не запускай.")
     off = [label for n, label in (("web_search", "поиск в интернете"), ("fetch_url", "открытие веб-страниц"),
                                   ("write_file", "запись файлов"), ("generate_image", "создание картинок"),
-                                  ("generate_video", "создание видео"), ("run_command", "команды")) if not t.get(n)]
+                                  ("generate_video", "создание видео"), ("generate_speech", "озвучка"), ("generate_sound", "создание звуков"), ("run_command", "команды")) if not t.get(n)]
     text = "## Инструменты\nИспользуй инструменты сам, когда они помогают ответить лучше; не спрашивай разрешения и не объявляй заранее.\n" + "\n".join(lines)
     if off:
         text += "\nПользователь выключил: " + ", ".join(off) + \
@@ -161,7 +166,7 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
         try:
             finished, _ = await _until_cancel(consume(), cancel)
         except Exception as e:
-            emit({"type": "error", "text": providers.friendly_error(e)})
+            emit({"type": "error", "text": providers.friendly_error(e, s)})
             return
         a["tool_calls"] = a["tool_calls"][:MAX_CALLS_PER_ROUND]
         if not a["tool_calls"]:

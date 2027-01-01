@@ -10,7 +10,7 @@ let settings = {}, currentId = null, streaming = false, pendingImages = [], pick
 const TOOL_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Чтение веб-страниц", list_dir: "Просмотр папок",
   read_file: "Чтение файлов", write_file: "Запись файлов", run_command: "Команды оболочки ⚠",
-  generate_image: "Создание картинок", generate_video: "Создание видео",
+  generate_image: "Создание картинок", generate_video: "Создание видео", generate_speech: "Озвучка и диалоги", generate_sound: "Создание звуков",
 };
 
 // ------------------------------------------------------------------ chats list
@@ -256,7 +256,7 @@ function addThinking(block, text, open) {
 const STEP_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Открыта страница", list_dir: "Просмотр папки", read_file: "Прочитан файл",
   write_file: "Записан файл", run_command: "Команда", use_skill: "Скилл",
-  generate_image: "Картинка", generate_video: "Видео",
+  generate_image: "Картинка", generate_video: "Видео", generate_speech: "Озвучка", generate_sound: "Звук",
 };
 const stepLabel = name => STEP_LABELS[name] || (name.includes("__") ? name.split("__").join(" · ") : name);
 const SKILL_ICON = '<svg class="skill-ico" viewBox="0 0 16 16" width="14" height="14"><path d="M3 2.5h7.5L13 5v8.5H3z M10.5 2.5V5H13 M5.5 8h5M5.5 10.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -401,7 +401,7 @@ const PHASE = {
   thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
   web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
-  generate_image: "Рисует", generate_video: "Создаёт видео",
+  generate_image: "Рисует", generate_video: "Создаёт видео", generate_speech: "Озвучивает", generate_sound: "Создаёт звук",
 };
 // animations run on one shared clock: if an element is re-created or moved, it continues
 // from the same point instead of jumping back to the start
@@ -568,7 +568,7 @@ async function loadModels() {
 // The hidden <select> stays the source of truth (other code reads/sets it); this draws a nicer menu over it.
 const modelInfo = {};  // id -> {source, summary, tags, params, size}
 function prettyModel(name) {
-  let n = name.replace(/^api:/, "").replace(/^hf\.co\//, ""), tag = "";
+  let n = name.replace(/^api:(.*?::)?/, "").replace(/^hf\.co\//, ""), tag = "";
   const i = n.lastIndexOf(":"); if (i > 0) { tag = n.slice(i + 1); n = n.slice(0, i); }
   const parts = n.split("/"), title = parts.pop().replace(/[-_.]gguf$/i, "");
   const sub = [parts.join("/"), tag && tag !== "latest" ? tag : ""].filter(Boolean);
@@ -577,7 +577,7 @@ function prettyModel(name) {
 function syncModelBtn() {
   const sel = $("#modelSelect"), v = sel.value;
   $("#modelBtnName").textContent = v ? prettyModel(v).title : "Нет моделей";
-  $("#modelBtnSrc").textContent = !v ? "" : modelInfo[v]?.source === "api" ? "API" : "локальная";
+  $("#modelBtnSrc").textContent = !v ? "" : modelInfo[v]?.source === "api" ? "API" : modelInfo[v]?.source === "server" ? modelInfo[v].provider : "локальная";
   $("#modelBtn").title = v || "";
   $("#modelBtn .model-dot").classList.toggle("off", !v);
 }
@@ -601,11 +601,12 @@ function renderModelMenu() {
       ${info.tags?.length ? `<div class="mm-tags">${modelTags(info.tags)}</div>` : ""}
       ${sub ? `<div class="mm-sub">${escapeHtml(sub)}</div>` : ""}</div>${CHECK}</button>`;
   };
-  const local = names.filter(n => (modelInfo[n]?.source || "local") === "local"), remote = names.filter(n => modelInfo[n]?.source === "api");
+  const local = names.filter(n => (modelInfo[n]?.source || "local") === "local"), others = new Map();  // provider -> its models
+  for (const n of names) if (modelInfo[n]?.provider) { const k = modelInfo[n].provider; others.has(k) ? others.get(k).push(n) : others.set(k, [n]); }
   const group = (label, hint, list) => list.length ? `<div class="mm-label">${label}<span>${hint}</span></div>${list.map(item).join("")}` : "";
-  const items = group("Локальные", "на этом компьютере, без интернета", local) + (local.length && remote.length ? '<div class="mm-sep"></div>' : "") +
-    group("По API", "на сервере провайдера", remote);
-  $("#modelMenu").innerHTML = `<div class="mm-scroll">${items || '<div class="mm-sub" style="padding:6px 9px">Моделей нет</div>'}</div>
+  const items = [group("Локальные", "на этом компьютере, без интернета", local), ...[...others].map(([p, list]) =>
+    group(escapeHtml(p), modelInfo[list[0]].source === "server" ? "локальный сервер" : "по API, на сервере провайдера", list))].filter(Boolean).join('<div class="mm-sep"></div>');
+  $("#modelMenu").innerHTML = `${names.length > 12 ? '<input class="mm-search" placeholder="Найти модель">' : ""}<div class="mm-scroll">${items || '<div class="mm-sub" style="padding:6px 9px">Моделей нет</div>'}</div>
     <div class="mm-sep"></div>
     <button type="button" class="mm-item mm-foot" data-manage><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Управление моделями…</button>`;
 }
@@ -614,7 +615,19 @@ $("#modelBtn").onclick = async e => {
   e.stopPropagation();
   if (!$("#modelMenu").hidden) return closeModelMenu();
   renderModelMenu(); $("#modelMenu").hidden = false; $("#modelBtn").classList.add("open");
+  $("#modelMenu .sel")?.scrollIntoView({ block: "nearest" });
+  $("#modelMenu .mm-search")?.focus();
 };
+$("#modelMenu").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const b of document.querySelectorAll("#modelMenu .mm-item[data-model]")) b.hidden = !!q && !b.dataset.model.toLowerCase().includes(q);
+  let label = null;  // a provider with no matches hides its heading too
+  for (const el of $("#modelMenu .mm-scroll").children) {
+    if (el.matches(".mm-sep")) el.hidden = !!q;
+    else if (el.matches(".mm-label")) { label = el; el.hidden = !!q; }
+    else if (label && !el.hidden) label.hidden = false;
+  }
+});
 $("#modelMenu").onclick = e => {
   const it = e.target.closest(".mm-item"); if (!it) return;
   if (it.dataset.manage !== undefined) {
@@ -639,6 +652,8 @@ const QUICK_TOOLS = [
   ["write_file", "Запись файлов", '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'],
   ["generate_image", "Картинки", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/>'],
   ["generate_video", "Видео", '<rect x="3" y="6" width="12.5" height="12" rx="2"/><path d="M15.5 10.5l5-3v9l-5-3"/>'],
+  ["generate_speech", "Озвучка", '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'],
+  ["generate_sound", "Звуки", '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>'],
   ["run_command", "Команды", '<path d="M4 17l6-6-6-6M12 19h8"/>'],
 ];
 function renderToolBadges() {
@@ -726,8 +741,50 @@ $("#openSettings").onclick = () => {
   }
   $("#toolToggles").innerHTML = Object.entries(settings.tools).map(([k, v]) =>
     `<label class="check"><input type="checkbox" data-tool="${k}" ${v ? "checked" : ""}> <b>${k}</b> — ${TOOL_LABELS[k] || ""}</label>`).join("");
+  provs = structuredClone(settings.providers || []); drawProviders(); findServers();
   dlg.showModal();
   pollTor();
+};
+// ------------------------------------------------------------------ Settings → other model providers
+const PROVIDERS = [["openrouter", "OpenRouter", "https://openrouter.ai/api/v1"], ["openai", "OpenAI", "https://api.openai.com/v1"],
+  ["gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"], ["mistral", "Mistral", "https://api.mistral.ai/v1"],
+  ["deepseek", "DeepSeek", "https://api.deepseek.com/v1"], ["groq", "Groq", "https://api.groq.com/openai/v1"], ["xai", "xAI", "https://api.x.ai/v1"]];
+let provs = [], foundServers = [];
+function readProviders() {
+  document.querySelectorAll("#provList .prov").forEach((el, i) => {
+    for (const k of ["name", "url", "key"]) provs[i][k] = el.querySelector(`[data-p=${k}]`).value.trim();
+    provs[i].name ||= "API";
+  });
+}
+function drawProviders() {
+  $("#provList").innerHTML = provs.map((p, i) => `<div class="prov" data-i="${i}">
+    <input data-p="name" value="${escapeHtml(p.name)}" placeholder="Название"><input data-p="url" value="${escapeHtml(p.url)}" placeholder="http://localhost:1234/v1">
+    <input data-p="key" type="password" autocomplete="off" value="${escapeHtml(p.key || "")}" placeholder="Ключ API">
+    <button type="button" class="small" data-pa="check">Проверить</button><button type="button" class="ghost small danger-text" data-pa="remove">Удалить</button>
+    ${p.note ? `<p class="hint ${p.bad ? "err" : ""}">${escapeHtml(p.note)}</p>` : ""}</div>`).join("");
+  const used = new Set(provs.map(p => p.id)), list = [...foundServers.filter(f => !provs.some(p => p.url.includes(":" + new URL(f.url).port))).map(f => [f.id, f.name, f.url, true]), ...PROVIDERS].filter(x => !used.has(x[0]));
+  $("#provAdd").innerHTML = list.map(([id, name, url, here]) => `<button type="button" class="small" data-add="${id}" data-url="${url}" data-name="${name}">+ ${name}${here ? '<span class="tag new">запущен</span>' : ""}</button>`).join("") +
+    `<button type="button" class="ghost small" data-add="">+ Другой адрес</button>`;
+}
+async function findServers() {
+  try { foundServers = await api("/api/providers/detect"); } catch { return; }
+  if (foundServers.length && dlg.open) { readProviders(); drawProviders(); }
+}
+$("#provAdd").onclick = e => {
+  const b = e.target.closest("[data-add]"); if (!b) return;
+  readProviders();
+  provs.push({ id: b.dataset.add || "p" + Date.now().toString(36), name: b.dataset.name || "API", url: b.dataset.url || "", key: "" });
+  drawProviders();
+  document.querySelector(`#provList .prov:last-child [data-p=${b.dataset.add ? "key" : "url"}]`).focus();
+};
+$("#provList").onclick = async e => {
+  const b = e.target.closest("[data-pa]"); if (!b) return;
+  const p = provs[+b.closest(".prov").dataset.i]; readProviders();
+  if (b.dataset.pa === "remove") { provs.splice(provs.indexOf(p), 1); return drawProviders(); }
+  b.disabled = true;
+  const r = await api("/api/providers/check", { method: "POST", body: JSON.stringify({ name: p.name, url: p.url, key: p.key }) }).catch(x => ({ error: x.message }));
+  readProviders(); p.bad = !r.ok; p.note = r.ok ? `работает, моделей: ${r.models}` : r.error;
+  drawProviders();
 };
 $("#closeSettings").onclick = () => dlg.close();
 dlg.addEventListener("close", () => clearTimeout(modelPoll));
@@ -809,6 +866,7 @@ $("#saveSettings").onclick = async () => {
   for (const el of dlg.querySelectorAll("[name]")) {
     s[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
   }
+  readProviders(); s.providers = provs.filter(p => p.url).map(({ id, name, url, key }) => ({ id, name, url, key }));
   dlg.querySelectorAll("[data-tool]").forEach(el => (s.tools[el.dataset.tool] = el.checked));
   settings = await api("/api/settings", { method: "POST", body: JSON.stringify(s) });
   dlg.close(); renderToolBadges(); loadModels(); toast("Настройки сохранены");
@@ -998,11 +1056,12 @@ function addMedia(block, m, call) {
   const g = m.media; if (!g) return;
   const src = `/api/generated/${encodeURIComponent(g.file)}`, f = document.createElement("figure");
   f.className = `gen ${g.type}`;
-  const box = `style="aspect-ratio:${g.width}/${g.height}"`;
-  f.innerHTML = (g.type === "video" ? `<video src="${src}" ${box} controls loop muted autoplay playsinline></video>` : `<img src="${src}" ${box} alt="" title="Открыть крупно">`) +
+  const box = `style="aspect-ratio:${g.width}/${g.height}"`, audio = g.type === "audio";
+  f.innerHTML = (audio ? `<audio src="${src}" controls preload="metadata"></audio>` : g.type === "video" ? `<video src="${src}" ${box} controls loop playsinline ${g.sound ? "" : "muted autoplay"}></video>` : `<img src="${src}" ${box} alt="" title="Открыть крупно">`) +
     `<div class="gen-bar"><button class="ghost small" data-g="save">Сохранить</button><button class="ghost small" data-g="again">Ещё вариант</button>` +
     (g.type === "image" ? `<button class="ghost small" data-g="animate">Оживить</button>` : "") +
-    `<span class="took">${g.width}×${g.height} · ${fmtSecs(g.seconds)}</span></div>`;
+    `<span class="took">${audio ? "" : `${g.width}×${g.height} · `}${fmtSecs(g.seconds)}</span></div>` +
+    (g.lines?.length > 1 ? `<details class="script"><summary>Текст</summary>${g.lines.map(l => `<p><i>${escapeHtml(l.voice)}</i>${escapeHtml(l.text)}</p>`).join("")}</details>` : "");
   const el = f.firstElementChild;
   el.onerror = () => { f.innerHTML = `<p class="hint">Файл удалён</p>`; };
   if (g.type === "image") el.onclick = () => { $("#viewer img").src = src; $("#viewer").showModal(); };
@@ -1015,14 +1074,16 @@ function addMedia(block, m, call) {
       return;
     }
     if (streaming) { toast("Дождитесь конца ответа"); return; }
+    if (audio) return send("", false, { direct: { name: call?.name || "generate_sound", args: call?.args || { prompt: g.prompt, seconds: g.length } } });
     const args = a === "animate" ? { prompt: g.prompt + " Gentle natural motion, slow camera movement.", image: g.file }
-      : { prompt: g.prompt, format: g.format, ...(g.source ? { image: g.source } : {}) };
+      : { prompt: g.prompt, format: g.format, ...(g.type === "video" ? { sound: !!g.sound, seconds: call?.args?.seconds } : {}), ...(g.source ? { image: g.source } : {}) };
     send("", false, { direct: { name: a === "animate" || g.type === "video" ? "generate_video" : "generate_image", args } });
   };
   block.append(f);
 }
 $("#viewer").onclick = () => $("#viewer").close();
-const PACK = { image: ["Картинки", "рисует по описанию"], video: ["Видео", "короткие ролики до 5 секунд без звука, оживляет картинки"] };
+const PACK = { image: ["Картинки", "рисует по описанию"], video: ["Видео", "короткие ролики до 5 секунд без звука, оживляет картинки"],
+  film: ["Видео со звуком", "ролики до 10 секунд с речью и музыкой, отдельные звуки"], speech: ["Озвучка и диалоги", "читает текст разными голосами на 30 языках"] };
 let mediaTimer = null, mediaReady = {};
 async function pollMedia() {
   clearTimeout(mediaTimer);

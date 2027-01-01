@@ -109,12 +109,10 @@
       <label>Адрес Ollama <input name="base_url" placeholder="http://localhost:11434"></label>
     </div>
     <div class="src-block">
-      <div class="src-title">Модели по API <span class="mtag">необязательно</span></div>
-      <p class="hint">Любой OpenAI-совместимый сервер: OpenRouter, Together, LM Studio, vLLM… Его модели появятся в меню с пометкой «API». Запросы уходят на этот сервер.</p>
-      <div class="grid">
-        <label>Адрес API <input name="api_url" placeholder="https://openrouter.ai/api/v1"></label>
-        <label>Ключ API <input name="api_key" type="password" autocomplete="off"></label>
-      </div>
+      <div class="src-title">Другие провайдеры <span class="mtag">необязательно</span></div>
+      <p class="hint">Программы на этом компьютере (LM Studio, llama.cpp, vLLM) или сервисы в интернете (OpenRouter, OpenAI, Gemini). Их модели появятся в меню рядом с остальными. Сервис в интернете получает вашу переписку.</p>
+      <div id="provList"></div>
+      <div class="prov-add" id="provAdd"></div>
     </div>
     <div class="grid">
       <label>Температура <input name="temperature" type="number" step="0.05" min="0" max="2"></label>
@@ -132,9 +130,11 @@
       <button id="catRefresh" type="button" class="ghost small">Обновить</button>
     </div>
     <div id="catalogList"></div>
-    <div class="src-title" style="margin-top:6px">Картинки и видео</div>
+    <div class="src-title" style="margin-top:6px">Картинки, видео и звук</div>
     <div class="media-row model-row" data-pack="image"></div>
     <div class="media-row model-row" data-pack="video"></div>
+    <div class="media-row model-row" data-pack="film"></div>
+    <div class="media-row model-row" data-pack="speech"></div>
     <div class="src-title" style="margin-top:6px">Установленные</div>
     <div class="pull-row">
       <input id="pullName" placeholder="Скачать модель, например qwen3:8b или hf.co/user/repo:Q4_K_M">

@@ -52,7 +52,7 @@ async def status():
     local = urlparse(_base()).hostname in ("localhost", "127.0.0.1", "::1")
     state = "running" if n is not None else "remote" if not local else "stopped" if find_ollama() else "missing"
     return {"ollama": state, "models": n or 0, "job": job if job["status"] else None,
-            "can_install": sys.platform in ("win32", "darwin"), "api": bool(load_settings().get("api_url"))}
+            "can_install": sys.platform in ("win32", "darwin"), "api": bool(load_settings().get("providers"))}
 
 
 def start():

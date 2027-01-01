@@ -44,6 +44,10 @@ Write-Host "Checking dependencies ..."
 & (Join-Path $venv "Scripts\python.exe") -m pip install -q --disable-pip-version-check -r (Join-Path $root "requirements.txt")
 if ($LASTEXITCODE) { Write-Host "Could not install the dependencies (no internet?)."; exit 1 }
 
+# Efia's own exe: under pythonw.exe Task Manager and docks would show "Python"
+$exe = & (Join-Path $venv "Scripts\python.exe") (Join-Path $root "app\winexe.py")
+if ($LASTEXITCODE -or -not $exe) { $exe = $pyw }
+
 # the window is drawn by WebView2: part of Windows 11, may be missing on Windows 10
 $wv = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 if (-not ("HKLM:\SOFTWARE\WOW6432Node\$wv", "HKLM:\SOFTWARE\$wv", "HKCU:\Software\$wv" | Where-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv })) {
@@ -112,7 +116,7 @@ foreach ($name in "Efia", "Orin") {
 }
 foreach ($lnkPath in $targets) {
     $lnk = $shell.CreateShortcut($lnkPath)
-    $lnk.TargetPath = $pyw
+    $lnk.TargetPath = $exe
     $lnk.Arguments = "`"$(Join-Path $root 'main.py')`""
     $lnk.WorkingDirectory = $root
     $lnk.IconLocation = (Join-Path $root "static\petals.ico") + ",0"
