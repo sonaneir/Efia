@@ -10,6 +10,7 @@ let settings = {}, currentId = null, streaming = false, pendingImages = [], pick
 const TOOL_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Чтение веб-страниц", list_dir: "Просмотр папок",
   read_file: "Чтение файлов", write_file: "Запись файлов", run_command: "Команды оболочки ⚠",
+  generate_image: "Создание картинок", generate_video: "Создание видео",
 };
 
 // ------------------------------------------------------------------ chats list
@@ -135,25 +136,28 @@ function renderChat(chat) {
       }
       if (m.content) { const t = textEl(block); t.dataset.raw = m.content; t.innerHTML = renderMarkdown(m.content); }
       if (m.meta) addActions(block, m.meta);
-    } else if (m.role === "tool" && cards[m.tool_call_id]) finishToolCard(cards[m.tool_call_id], m.content);
+    } else if (m.role === "tool" && cards[m.tool_call_id]) { finishToolCard(cards[m.tool_call_id], m.content); addMedia(block, m, cards[m.tool_call_id].call); }
   }
   scrollDown(true);
 }
 const SUGGESTIONS = [
   { cls: "blue", icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', title: "Интернет", text: "Найди свежие новости про локальные LLM и кратко перескажи с источниками" },
   { cls: "green", icon: '<svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>', title: "Файлы", text: "Создай в рабочей папке файл notes.md с планом изучения Python на месяц" },
+  { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", text: "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон" },
   { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", text: "Используя скилл web-research, сравни Ollama и LM Studio" },
 ];
 const emptyEl = () => {
   const d = document.createElement("div"); d.className = "empty"; d.id = "empty";
   d.innerHTML = `<h1>Чем помочь?</h1>
     <p>Локальная модель с доступом в интернет, MCP-серверами и скиллами.</p>
+    <div id="setup" hidden></div>
     <div class="cards">${SUGGESTIONS.map((x, i) => `
       <button class="card ${x.cls}" data-i="${i}"><span class="card-icon">${x.icon}</span>
         <span class="card-title">${x.title}</span><span class="card-text">${escapeHtml(x.text)}</span></button>`).join("")}</div>`;
   d.querySelectorAll(".card").forEach(b => b.onclick = () => {
     $("#input").value = t(SUGGESTIONS[+b.dataset.i].text); autosize(); $("#input").focus();
   });
+  setTimeout(checkSetup, 0);
   return d;
 };
 
@@ -252,12 +256,14 @@ function addThinking(block, text, open) {
 const STEP_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Открыта страница", list_dir: "Просмотр папки", read_file: "Прочитан файл",
   write_file: "Записан файл", run_command: "Команда", use_skill: "Скилл",
+  generate_image: "Картинка", generate_video: "Видео",
 };
 const stepLabel = name => STEP_LABELS[name] || (name.includes("__") ? name.split("__").join(" · ") : name);
 const SKILL_ICON = '<svg class="skill-ico" viewBox="0 0 16 16" width="14" height="14"><path d="M3 2.5h7.5L13 5v8.5H3z M10.5 2.5V5H13 M5.5 8h5M5.5 10.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 function addToolCard(block, name, args) {
   const d = document.createElement("details"); d.className = "tool running" + (name === "use_skill" ? " skill-step" : "");
-  const brief = args.query || args.url || args.path || args.command || args.name || "";
+  d.call = { name, args };
+  const brief = args.query || args.url || args.path || args.command || args.name || args.prompt || "";
   d.innerHTML = `<summary>${name === "use_skill" ? SKILL_ICON : '<span class="dot"></span>'}<b>${escapeHtml(stepLabel(name))}</b> <span class="brief">${escapeHtml(String(brief).slice(0, 90))}</span></summary>
     <div class="label">Аргументы</div><pre>${escapeHtml(JSON.stringify(args, null, 2))}</pre>
     <div class="label">Результат</div><pre class="result">…</pre>`;
@@ -265,7 +271,7 @@ function addToolCard(block, name, args) {
 }
 function finishToolCard(card, result) {
   card.classList.remove("running");
-  if (/^(Ошибка|ОШИБКА|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
+  if (/^(Ошибка|ОШИБКА|Отказано|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
   card.querySelector(".result").textContent = result;
   updateSteps(card.closest(".steps"));
 }
@@ -324,10 +330,10 @@ async function send(content, regenerate = false, opts = {}) {
   if (!model) { toast("Выберите модель или проверьте адрес сервера в настройках", "err"); return; }
   if (!currentId) { currentId = (await api("/api/chats", { method: "POST" })).id; }
   const images = opts.images || [];
-  if (!regenerate) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
+  if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images })); scrollDown(true); }
   setStreaming(true);
 
-  let seconds = null, tps = null;
+  let seconds = null, tps = null, by = model;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
   block.classList.add("pending");
   const live = liveStatus(block);
@@ -336,7 +342,7 @@ async function send(content, regenerate = false, opts = {}) {
   try {
     const r = await fetch(`/api/chats/${currentId}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [], edit_user: opts.editUser }),
+      body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
     });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader(), dec = new TextDecoder();
@@ -366,11 +372,11 @@ async function send(content, regenerate = false, opts = {}) {
           case "tool_start":
             if (text) { flush(); text = null; }
             cards[ev.id] = addToolCard(block, ev.name, ev.args); scrollDown(); break;
-          case "tool_end": finishToolCard(cards[ev.id], ev.result); break;
+          case "tool_end": finishToolCard(cards[ev.id], ev.result); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
           case "error": {
             const e = document.createElement("div"); e.className = "error"; e.textContent = ev.text; block.append(e); break;
           }
-          case "done": seconds = ev.seconds; tps = ev.tps; break;
+          case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
           case "usage": renderCtx(ev); break;
         }
       }
@@ -383,7 +389,7 @@ async function send(content, regenerate = false, opts = {}) {
     flush(); block.classList.remove("pending");
     block.querySelectorAll(".tool.running").forEach(c => c.classList.remove("running"));
     block.querySelectorAll(".steps").forEach(g => { updateSteps(g); g.open = false; });
-    addActions(block, { seconds: seconds ?? live.elapsed(), model, tps });
+    addActions(block, { seconds: seconds ?? live.elapsed(), model: by, tps });
     setStreaming(false);
     setTimeout(nextFromQueue, 300);
     loadChats();
@@ -395,6 +401,7 @@ const PHASE = {
   thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
   web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
+  generate_image: "Рисует", generate_video: "Создаёт видео",
 };
 // animations run on one shared clock: if an element is re-created or moved, it continues
 // from the same point instead of jumping back to the start
@@ -415,6 +422,7 @@ function liveStatus(block) {
   return {
     on(ev) {
       if (ev.type === "status") phase = ev.phase;
+      else if (ev.type === "progress") { phase = ev.tool; detail = ev.stage === "sampling" ? `${ev.pct}%` : ev.stage === "decoding" && ev.pct ? `сохраняет результат · ${ev.pct}%` : { free: "освобождает память", loading: "готовит модель", decoding: "сохраняет результат" }[ev.stage] || ""; }
       else if (ev.type === "tool_start") {
         phase = PHASE[ev.name] ? ev.name : "thinking";
         detail = String(ev.args?.query || ev.args?.name || (ev.args?.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] || "").slice(0, 40);
@@ -629,6 +637,8 @@ const QUICK_TOOLS = [
   ["fetch_url", "Чтение сайтов", '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'],
   ["read_file", "Файлы", '<path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>', ["list_dir", "read_file"]],
   ["write_file", "Запись файлов", '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'],
+  ["generate_image", "Картинки", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/>'],
+  ["generate_video", "Видео", '<rect x="3" y="6" width="12.5" height="12" rx="2"/><path d="M15.5 10.5l5-3v9l-5-3"/>'],
   ["run_command", "Команды", '<path d="M4 17l6-6-6-6M12 19h8"/>'],
 ];
 function renderToolBadges() {
@@ -687,7 +697,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "mcp") loadMcp();
   if (b.dataset.tab === "skills") loadSkills();
-  if (b.dataset.tab === "models") { loadOllamaModels(); loadCatalog(); }
+  if (b.dataset.tab === "models") { loadOllamaModels(); loadCatalog(); pollMedia(); }
   if (b.dataset.tab !== "skills") closeSkillEditor();
 });
 $("#openSettings").onclick = () => {
@@ -946,6 +956,135 @@ async function checkModelNotice() {
     n.querySelector(".n-open").onclick = openModelsTab;
   } catch {}
 }
+
+// ------------------------------------------------------------------ chat titles: the model names the chat right after the answer
+async function waitTitle(id, old) {
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    if (streaming) return;
+    const c = (await api("/api/chats").catch(() => [])).find(x => x.id === id);
+    if (!c) return;
+    if (c.title !== old) { if (!document.querySelector(".chat-item.editing")) loadChats(); return; }
+  }
+}
+
+// ------------------------------------------------------------------ pictures and video
+function addMedia(block, m, call) {
+  if (m.need) {  // the model wants to draw, but the generator isn't downloaded yet
+    const d = document.createElement("div"); d.className = "need-media"; d.call = call;
+    d.innerHTML = `<div class="media-row" data-pack="${m.need}"></div>`;
+    block.append(d); pollMedia(); return;
+  }
+  const g = m.media; if (!g) return;
+  const src = `/api/generated/${encodeURIComponent(g.file)}`, f = document.createElement("figure");
+  f.className = `gen ${g.type}`;
+  const box = `style="aspect-ratio:${g.width}/${g.height}"`;
+  f.innerHTML = (g.type === "video" ? `<video src="${src}" ${box} controls loop muted autoplay playsinline></video>` : `<img src="${src}" ${box} alt="" title="Открыть крупно">`) +
+    `<div class="gen-bar"><button class="ghost small" data-g="save">Сохранить</button><button class="ghost small" data-g="again">Ещё вариант</button>` +
+    (g.type === "image" ? `<button class="ghost small" data-g="animate">Оживить</button>` : "") +
+    `<span class="took">${g.width}×${g.height} · ${fmtSecs(g.seconds)}</span></div>`;
+  const el = f.firstElementChild;
+  el.onerror = () => { f.innerHTML = `<p class="hint">Файл удалён</p>`; };
+  if (g.type === "image") el.onclick = () => { $("#viewer img").src = src; $("#viewer").showModal(); };
+  f.onclick = async e => {
+    const a = e.target.dataset.g; if (!a) return;
+    if (a === "save") {
+      const r = await api(`/api/generated/${encodeURIComponent(g.file)}/save`, { method: "POST" });
+      toast("Сохранено в «Загрузки»: " + r.path.split(/[\\/]/).pop());
+      api("/api/open-folder", { method: "POST", body: JSON.stringify({ path: r.path }) });
+      return;
+    }
+    if (streaming) { toast("Дождитесь конца ответа"); return; }
+    const args = a === "animate" ? { prompt: g.prompt + " Gentle natural motion, slow camera movement.", image: g.file }
+      : { prompt: g.prompt, format: g.format, ...(g.source ? { image: g.source } : {}) };
+    send("", false, { direct: { name: a === "animate" || g.type === "video" ? "generate_video" : "generate_image", args } });
+  };
+  block.append(f);
+}
+$("#viewer").onclick = () => $("#viewer").close();
+const PACK = { image: ["Картинки", "рисует по описанию"], video: ["Видео", "короткие ролики до 5 секунд без звука, оживляет картинки"] };
+let mediaTimer = null, mediaReady = {};
+async function pollMedia() {
+  clearTimeout(mediaTimer);
+  const rows = [...document.querySelectorAll(".media-row")].filter(r => r.isConnected);
+  if (!rows.length) return;
+  let st; try { st = await api("/api/media"); } catch { return; }
+  for (const r of rows) {
+    const p = r.dataset.pack, s = st[p], j = s.job, busy = j && j.status !== "error";
+    const pct = j?.total ? Math.floor(100 * j.completed / j.total) : 0;
+    const state = !s.supported ? "на этом компьютере не поддерживается"
+      : s.installed ? `установлено · ${fmtSize(s.size)}`
+      : busy ? ({ queued: "в очереди", checking: "проверяю файлы" }[j.status] || `загрузка ${pct}%`)
+      : j?.error || `модель ${s.name}, скачивается один раз`;
+    const html = `<div class="m-main"><div class="mm-name">${PACK[p][0]}</div><div class="mm-desc">${PACK[p][1]}</div>
+        <div class="m-meta ${j?.error ? "err" : ""}">${escapeHtml(state)}</div>${busy ? `<span class="tor-bar"><i style="width:${pct}%"></i></span>` : ""}</div>` +
+      (!s.supported ? "" : s.installed ? (r.closest(".need-media") ? `<button type="button" class="primary small" data-m="retry">Повторить запрос</button>` : `<button type="button" class="ghost small danger-text" data-m="remove">Удалить</button>`)
+        : busy ? `<button type="button" class="ghost small" data-m="cancel">Отмена</button>`
+        : `<button type="button" class="small" data-m="install">Скачать · ${fmtSize(s.download)}</button>`);
+    if (r.dataset.html !== html) { r.dataset.html = html; r.innerHTML = html; }
+    if (s.installed && mediaReady[p] === false) toast(`${PACK[p][0]}: готово, можно пользоваться`);
+    if (s.supported) mediaReady[p] = s.installed;
+  }
+  if (Object.values(st).some(s => s.job && s.job.status !== "error")) mediaTimer = setTimeout(pollMedia, 1000);
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-m]"); if (!b) return;
+  const p = b.closest(".media-row").dataset.pack, act = b.dataset.m;
+  if (act === "retry") { if (!streaming) { const n = b.closest(".need-media"), direct = n.call; n.remove(); send("", false, { direct }); } return; }
+  if (act === "remove" && !(await uiConfirm(`Удалить: ${PACK[p][0]}?`, "Файлы модели будут удалены с диска. Скачать её можно будет заново.", "Удалить"))) return;
+  try { await api(act === "remove" ? `/api/media/${p}` : `/api/media/${p}/${act}`, { method: act === "remove" ? "DELETE" : "POST" }); }
+  catch (err) { toast(err.message, "err"); }
+  pollMedia();
+});
+
+// ------------------------------------------------------------------ first start: what is missing and a button to install it
+let setupTimer = null, setupWas = false, setupPick = null;
+async function checkSetup() {
+  clearTimeout(setupTimer);
+  const box = $("#setup"); if (!box) return;
+  let s; try { s = await api("/api/setup"); } catch { return; }
+  const ready = s.models > 0 || (s.api && s.ollama !== "stopped");
+  if (ready || s.ollama === "remote") {
+    box.hidden = true;
+    if (setupWas) { setupWas = false; modelRetry = 0; loadModels(); toast("Всё готово, можно писать"); }
+    return;
+  }
+  setupWas = true;
+  const j = s.job, busy = j && j.status !== "error", up = s.ollama === "running";
+  const pct = j?.total ? Math.floor(100 * j.completed / j.total) : 0;
+  if (up && !setupPick) {
+    try { const c = await api("/api/catalog"); setupPick = (c.items || []).find(x => x.fit === "gpu") || (c.items || [])[0] || null; } catch {}
+  }
+  let job = null;
+  if (up) try { job = ((await api("/api/ollama/models")).pending || [])[0]; } catch {}
+  const step = (n, done, title, text, btn, bar) => `<div class="setup-step ${done ? "done" : ""}"><span class="setup-n">${done ? "✓" : n}</span>
+    <div class="m-main"><div class="mm-name">${title}</div><div class="mm-desc">${escapeHtml(text)}</div>${bar != null ? `<span class="tor-bar"><i style="width:${bar}%"></i></span>` : ""}</div>${btn}</div>`;
+  const oText = up ? "установлена и работает" : j?.error ? j.error
+    : busy ? ({ installing: "устанавливаю", starting: "запускаю" }[j.status] || `загрузка ${pct}%`)
+    : s.ollama === "stopped" ? "установлена, но не запущена" : "бесплатная программа, которая запускает модели на вашем компьютере";
+  const oBtn = up || busy ? "" : s.ollama === "stopped" ? `<button type="button" class="primary small" data-setup="ollama">Запустить</button>`
+    : s.can_install ? `<button type="button" class="primary small" data-setup="ollama">Установить</button>`
+    : `<a class="btn-like small" href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a>`;
+  const pulling = job && job.job.status !== "error";
+  const mText = pulling ? `${prettyModel(job.name).title}: ${jobText(job.job)}` : job?.job.error ? job.job.error
+    : setupPick ? `${prettyModel(setupPick.pull).title} · ${setupPick.summary}` : up ? "выберите в настройках" : "после установки Ollama";
+  const mBtn = !up || pulling ? "" : (setupPick ? `<button type="button" class="primary small" data-setup="model">Скачать · ${fmtSize(setupPick.size)}</button>` : "") +
+    `<button type="button" class="ghost small" data-setup="choose">Другая</button>`;
+  const html = `<div class="setup-title">Осталось подготовить</div>` +
+    step(1, up, "Ollama", oText, oBtn, busy && j.status === "downloading" ? pct : null) +
+    step(2, false, "Модель для чата", mText, mBtn, pulling && job.job.total ? Math.floor(100 * job.job.completed / job.job.total) : null);
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
+  box.hidden = false;
+  setupTimer = setTimeout(checkSetup, busy || pulling ? 1000 : 3000);
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-setup]"); if (!b) return;
+  if (b.dataset.setup === "choose") return openModelsTab();
+  b.disabled = true;
+  if (b.dataset.setup === "ollama") await api("/api/setup", { method: "POST" });
+  else await api("/api/ollama/pull", { method: "POST", body: JSON.stringify({ name: setupPick.pull }) });
+  setTimeout(checkSetup, 400);
+});
 
 // ------------------------------------------------------------------ window controls
 document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => window.pywebview?.api?.[b.dataset.win]?.());

@@ -12,7 +12,16 @@ for c in python3.14 python3.13 python3.12 python3.11 python3; do
   done
 done
 if [ -z "$py" ]; then
-  echo "Python 3.11+ is needed: brew install python   (or https://www.python.org/downloads/)"; exit 1
+  brew="$(command -v brew || ls /opt/homebrew/bin/brew /usr/local/bin/brew 2>/dev/null | head -1 || true)"
+  if [ -n "$brew" ]; then
+    read -r -p "Python 3.11+ is not installed. Install it with Homebrew now? [Y/n] " a
+    case "$a" in [Nn]*) exit 1;; esac
+    "$brew" install python@3.13
+    py="$("$brew" --prefix)/bin/python3.13"
+  else
+    echo "Python 3.11+ is needed. Opening python.org: install it and run this script again."
+    open "https://www.python.org/downloads/"; exit 1
+  fi
 fi
 
 [ -x "$venv/bin/python" ] || "$py" -m venv "$venv"

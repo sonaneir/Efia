@@ -3,19 +3,23 @@ import asyncio
 import json
 import time
 import traceback
+import uuid
 
-from . import builtin_tools, providers, skills
+from . import builtin_tools, media_tools, providers, skills
 from .mcp_manager import manager
 
 
-def build_tools(s):
-    """Returns (schemas, dispatch) where dispatch[name] = async fn(args) -> str."""
+def build_tools(s, chat, emit, before_media=None):
+    """Returns (schemas, dispatch) where dispatch[name] = async fn(args) -> str (or a dict from media_tools)."""
     schemas, dispatch = [], {}
     for name, on in s["tools"].items():
         if on and name in builtin_tools.SCHEMAS:
             schemas.append(builtin_tools.SCHEMAS[name])
             fn = builtin_tools.FUNCS[name]
             dispatch[name] = (lambda f: lambda a: f(s, **a))(fn)
+        elif on and name in media_tools.SCHEMAS:
+            schemas.append(media_tools.SCHEMAS[name])
+            dispatch[name] = (lambda n: lambda a: media_tools.run(n, a, chat, s, emit, before_media))(name)
     if skills.list_skills():
         schemas.append(skills.SCHEMA)
         dispatch["use_skill"] = lambda a: _sync(skills.get_skill(a.get("name", "")))
@@ -46,14 +50,18 @@ def _tool_guide(s):
         lines.append("- list_dir / read_file — когда речь о файлах пользователя или рабочей папке.")
     if t.get("write_file"):
         lines.append("- write_file — когда просят создать или сохранить файл.")
+    if t.get("generate_image"):
+        lines.append("- generate_image — когда просят нарисовать, сгенерировать или показать картинку. Картинка сразу появится в чате.")
+    if t.get("generate_video"):
+        lines.append("- generate_video — когда просят видео, анимацию или оживить картинку.")
     if t.get("run_command"):
         lines.append("- run_command — только когда без команды не обойтись; опасные команды не запускай.")
-    off = [n for n, label in (("web_search", "поиск в интернете"), ("fetch_url", "открытие веб-страниц"),
-                              ("write_file", "запись файлов"), ("run_command", "команды")) if not t.get(n)]
+    off = [label for n, label in (("web_search", "поиск в интернете"), ("fetch_url", "открытие веб-страниц"),
+                                  ("write_file", "запись файлов"), ("generate_image", "создание картинок"),
+                                  ("generate_video", "создание видео"), ("run_command", "команды")) if not t.get(n)]
     text = "## Инструменты\nИспользуй инструменты сам, когда они помогают ответить лучше; не спрашивай разрешения и не объявляй заранее.\n" + "\n".join(lines)
     if off:
-        text += "\nПользователь выключил: " + ", ".join(label for n, label in (("web_search", "поиск в интернете"), ("fetch_url", "открытие веб-страниц"),
-                ("write_file", "запись файлов"), ("run_command", "команды")) if n in off) + \
+        text += "\nПользователь выключил: " + ", ".join(off) + \
                 ". Не обещай этого делать; если без этого не ответить точно — так и скажи."
     return text
 
@@ -98,9 +106,29 @@ async def _until_cancel(coro, cancel):
     return False, None
 
 
-async def run_turn(chat, s, emit, cancel):
+async def run_direct(chat, s, emit, cancel, name, args):
+    """A button under a picture ("another one", "animate"): runs the media tool without asking the model."""
+    tc = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
+          "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
+    chat["messages"].append({"role": "assistant", "content": "", "tool_calls": [tc]})
+    emit({"type": "tool_start", "id": tc["id"], "name": name, "args": args})
+    try:
+        ok, res = await _until_cancel(media_tools.run(name, args, chat, s, emit), cancel)
+        res = res if ok else {"text": "Отменено пользователем."}
+    except Exception as e:
+        res = {"text": f"Ошибка: {e}"}
+    _tool_result(chat, emit, tc["id"], name, res)
+
+
+def _tool_result(chat, emit, cid, name, res):
+    extra = {k: res[k] for k in ("media", "need") if res.get(k)}
+    chat["messages"].append({"role": "tool", "tool_call_id": cid, "name": name, "content": res["text"], **extra})
+    emit({"type": "tool_end", "id": cid, "result": res["text"], **extra})
+
+
+async def run_turn(chat, s, emit, cancel, before_media=None):
     """Mutates chat['messages'] in place. emit(dict) sends an event to the UI."""
-    schemas, dispatch = build_tools(s)
+    schemas, dispatch = build_tools(s, chat, emit, before_media)
     limit = int(s["tool_result_max_chars"])
     rounds = max(2, int(s["max_tool_rounds"]))
     seen, per_tool = {}, {}
@@ -141,7 +169,9 @@ async def run_turn(chat, s, emit, cancel):
         if not finished or cancel.is_set() or not a.get("tool_calls"):
             return
 
+        shown = False  # a picture or video is in the chat: the answer is complete
         for tc in a["tool_calls"]:
+            extra = {}
             name = tc["function"]["name"]
             try:
                 args = json.loads(tc["function"]["arguments"] or "{}")
@@ -167,6 +197,9 @@ async def run_turn(chat, s, emit, cancel):
                 seen[key] = 0
                 try:
                     ok, res = await _until_cancel(dispatch[name](args), cancel)
+                    if ok and isinstance(res, dict):
+                        extra, res = res, res["text"]
+                        shown = True
                     result = str(res) if ok else "Отменено пользователем."
                 except TypeError as e:
                     result = f"Неверные аргументы: {e}"
@@ -175,7 +208,8 @@ async def run_turn(chat, s, emit, cancel):
                     traceback.print_exc()
             if len(result) > limit:
                 result = result[:limit] + f"\n\n[...обрезано, всего {len(result)} символов]"
-            chat["messages"].append({"role": "tool", "tool_call_id": tc["id"], "name": name, "content": result})
-            emit({"type": "tool_end", "id": tc["id"], "result": result})
+            _tool_result(chat, emit, tc["id"], name, {**extra, "text": result})
             if cancel.is_set():
                 return
+        if shown:  # don't load the chat model back just to say "here you go"
+            return

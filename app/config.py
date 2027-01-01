@@ -47,6 +47,8 @@ DEFAULTS = {
         "list_dir": True,
         "read_file": True,
         "write_file": True,
+        "generate_image": True,
+        "generate_video": True,
         "run_command": False,
     },
 }

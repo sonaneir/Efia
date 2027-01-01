@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, models_manager, providers, skills, sysmon, tor
+from . import agent, catalog, media, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor
 from .config import (CHATS, MCP_FILE, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
                      save_settings)
 from .mcp_manager import manager
@@ -73,6 +73,72 @@ async def activate_model(req: Request):
     if running:
         return {"ok": False, "busy": True}
     return await models_manager.activate((await req.json()).get("model", ""))
+
+
+@app.get("/api/setup")
+async def setup_status():
+    return await setup.status()
+
+
+@app.post("/api/setup")
+async def setup_start():
+    setup.start()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- pictures and video
+@app.get("/api/media")
+def media_status():
+    return media.status()
+
+
+def _pack(pack):
+    if pack not in media.NAMES:
+        raise HTTPException(404, "unknown")
+    return pack
+
+
+@app.post("/api/media/{pack}/install")
+async def media_install(pack: str):
+    if not media.engine_kind():
+        raise HTTPException(400, "На этом компьютере генерация не поддерживается")
+    media.install(_pack(pack))
+    return {"ok": True}
+
+
+@app.post("/api/media/{pack}/cancel")
+async def media_cancel(pack: str):
+    media.cancel_install(_pack(pack))
+    return {"ok": True}
+
+
+@app.delete("/api/media/{pack}")
+async def media_remove(pack: str):
+    if running:
+        raise HTTPException(400, "Дождитесь конца ответа")
+    await asyncio.to_thread(media.remove, _pack(pack))
+    return {"ok": True}
+
+
+@app.get("/api/generated/{name}")
+def generated(name: str):
+    p = media_tools.path_of(name)
+    if not p:
+        raise HTTPException(404, "Файл не найден")
+    return FileResponse(p)
+
+
+@app.post("/api/generated/{name}/save")
+def save_generated(name: str):
+    """Copies a picture or video to Downloads."""
+    import shutil
+    from pathlib import Path
+    p = media_tools.path_of(name)
+    if not p:
+        raise HTTPException(404, "Файл не найден")
+    folder = Path.home() / "Downloads"
+    folder.mkdir(exist_ok=True)
+    return {"path": str(shutil.copy2(p, folder / f"Orin-{p.name}"))}
 
 
 @app.get("/api/system")
@@ -275,9 +341,40 @@ def _load(cid):
     return json.loads(p.read_text("utf-8"))
 
 
+def _write(chat):
+    _path(chat["id"]).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+
+
 def _save(chat):
     chat["updated"] = time.time()
-    _path(chat["id"]).write_text(json.dumps(chat, ensure_ascii=False), "utf-8")
+    _write(chat)
+
+
+def _save_answer(chat):
+    """After an answer: keep what changed on disk meanwhile (renamed, pinned, titled, deleted)."""
+    try:
+        disk = _load(chat["id"])
+    except HTTPException:
+        return  # deleted while the model was writing
+    chat.update({k: disk[k] for k in ("title", "renamed", "pinned", "titled") if k in disk})
+    _save(chat)
+
+
+title_task: asyncio.Task | None = None
+
+
+async def _make_title(cid, chat, s):
+    """Names the chat by its meaning while the model is still in memory."""
+    if not titles.due(chat) or not s["model"].startswith(providers.API_PREFIX) and not await _loaded(s):
+        return
+    title = await titles.make(chat, s)
+    try:
+        disk = _load(cid)
+    except HTTPException:
+        return
+    if title and not disk.get("renamed"):
+        disk["title"], disk["titled"] = title, titles.users(chat)
+        _write(disk)
 
 
 @app.get("/api/chats")
@@ -316,6 +413,8 @@ def export_chat(cid: str):
     for m in c["messages"]:
         if m["role"] == "user":
             lines += ["## Вы", "", m.get("content") or "", ""]
+        elif m.get("media"):
+            lines += [f"![{m['media']['type']}]({(media.OUT / m['media']['file']).as_uri()})", ""]
         elif m["role"] == "assistant" and (m.get("content") or "").strip():
             lines += [f"## {c.get('model') or 'Orin'}", "", m["content"].strip(), ""]
     folder = Path.home() / "Downloads"
@@ -375,6 +474,10 @@ def get_chat(cid: str):
 
 @app.delete("/api/chats/{cid}")
 def del_chat(cid: str):
+    try:
+        media_tools.delete_files(_load(cid)["messages"])
+    except Exception:
+        pass
     _path(cid).unlink(missing_ok=True)
     return {"ok": True}
 
@@ -399,8 +502,14 @@ async def _loaded(s):
 
 @app.post("/api/chats/{cid}/send")
 async def send(cid: str, req: Request):
+    global title_task
     body = await req.json()
     chat = _load(cid)
+    if title_task and not title_task.done():
+        title_task.cancel()  # the user's message goes first; the title is made after the next answer
+    direct = body.get("direct")
+    if direct and direct.get("name") not in media_tools.SCHEMAS:
+        raise HTTPException(400, "bad tool")
     s = load_settings()
     if body.get("model"):
         s["model"] = body["model"]
@@ -410,11 +519,14 @@ async def send(cid: str, req: Request):
         # the user edited their k-th message: the chat continues from there, later messages are dropped
         users = [i for i, m in enumerate(chat["messages"]) if m["role"] == "user"]
         if 0 <= body["edit_user"] < len(users):
+            media_tools.delete_files(chat["messages"][users[body["edit_user"]]:])
             del chat["messages"][users[body["edit_user"]]:]
-    if body.get("regenerate"):
+    if direct:
+        pass
+    elif body.get("regenerate"):
         # drop everything after the last user message
         while chat["messages"] and chat["messages"][-1]["role"] != "user":
-            chat["messages"].pop()
+            media_tools.delete_files([chat["messages"].pop()])
     else:
         msg = {"role": "user", "content": body.get("content", "")}
         if body.get("images"):
@@ -433,8 +545,7 @@ async def send(cid: str, req: Request):
             chat["messages"].append({"role": "tool", "tool_call_id": cid_, "name": "use_skill",
                                      "content": skills.get_skill(name)})
     if chat.get("title") in ("", "Новый чат") and chat["messages"]:
-        first = chat["messages"][0].get("content", "").strip().replace("\n", " ")
-        chat["title"] = (first[:50] + "…") if len(first) > 50 else (first or "Новый чат")
+        chat["title"] = titles.fallback(chat["messages"][0].get("content", "")) or "Новый чат"
     chat["model"] = s["model"]
     _save(chat)
     if not s["model"].startswith(providers.API_PREFIX):
@@ -448,22 +559,31 @@ async def send(cid: str, req: Request):
         t0 = time.time()
         start = len(chat["messages"])
         try:
+            if direct:
+                await agent.run_direct(chat, s, q.put_nowait, cancel, direct["name"], direct.get("args") or {})
+                return
             if not s["model"].startswith(providers.API_PREFIX) and not await _loaded(s):
                 q.put_nowait({"type": "status", "phase": "loading"})  # cold start: the UI says so
-            await agent.run_turn(chat, s, q.put_nowait, cancel)
+            # a picture unloads the chat model: name the chat before that
+            await agent.run_turn(chat, s, q.put_nowait, cancel, lambda: _make_title(cid, chat, s))
         except Exception as e:
             q.put_nowait({"type": "error", "text": f"{type(e).__name__}: {e}"})
         finally:
             secs = round(time.time() - t0, 1)
+            by = media.NAMES["image" if direct["name"] == "generate_image" else "video"] if direct else s["model"]
             answers = [m for m in chat["messages"][start:] if m["role"] == "assistant"]
             if answers:
-                answers[-1]["meta"] = {"seconds": secs, "model": s["model"]}
+                answers[-1]["meta"] = {"seconds": secs, "model": by}
                 if chat.get("_tps"):
                     answers[-1]["meta"]["tps"] = chat["_tps"]
             chat.pop("_tps", None)
-            _save(chat)
+            _save_answer(chat)
             running.pop(cid, None)
-            q.put_nowait({"type": "done", "title": chat["title"], "seconds": secs,
+            pending = not direct and any(m.get("content") or m.get("tool_calls") for m in answers) and titles.due(chat)
+            if pending:
+                global title_task
+                title_task = asyncio.create_task(_make_title(cid, chat, s))
+            q.put_nowait({"type": "done", "title": chat["title"], "title_pending": pending, "seconds": secs, "model": by,
                           "tps": (answers[-1].get("meta") or {}).get("tps") if answers else None})
 
     task = asyncio.create_task(work())

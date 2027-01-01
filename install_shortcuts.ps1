@@ -6,11 +6,50 @@ $root = $PSScriptRoot
 $venv = Join-Path $root ".venv"
 $pyw = Join-Path $venv "Scripts\pythonw.exe"
 
-if (-not (Test-Path $pyw)) {
-    Write-Host "Installing dependencies into $venv ..."
-    python -m venv $venv
-    & (Join-Path $venv "Scripts\python.exe") -m pip install -q -r (Join-Path $root "requirements.txt")
+# ---- what Orin needs: if something is missing, offer to install it (winget = Microsoft's package manager)
+function Confirm-Install($what) {
+    return (Read-Host "$what is not installed. Install it now? [Y/n]") -notmatch '^\s*(n|no)\s*$'
 }
+function Install-WithWinget($id, $what, $url) {
+    if ((Get-Command winget -ErrorAction SilentlyContinue) -and (Confirm-Install $what)) {
+        winget install --id $id -e --source winget --accept-source-agreements --accept-package-agreements | Out-Host
+        # programs installed just now are not in this window's PATH yet
+        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+        return
+    }
+    Write-Host "Install $what from $url and run this again."
+}
+function Find-Python {
+    # really run it: the "python" that only opens Microsoft Store is not Python
+    $found = @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    foreach ($c in @("python") + $found) {
+        try {
+            $exe = & $c -c "import sys; print(sys.executable if sys.version_info >= (3, 11) else '')" 2>$null
+            if ($exe) { return "$exe".Trim() }
+        } catch {}
+    }
+}
+if (-not (Test-Path $pyw)) {
+    $py = Find-Python
+    if (-not $py) {
+        Install-WithWinget "Python.Python.3.13" "Python 3.13" "https://www.python.org/downloads/"
+        $py = Find-Python
+        if (-not $py) { Write-Host "Python 3.11+ was not found."; exit 1 }
+    }
+    Write-Host "Creating the Python environment in $venv ..."
+    & $py -m venv $venv
+    if ($LASTEXITCODE) { exit 1 }
+}
+Write-Host "Checking dependencies ..."
+& (Join-Path $venv "Scripts\python.exe") -m pip install -q --disable-pip-version-check -r (Join-Path $root "requirements.txt")
+if ($LASTEXITCODE) { Write-Host "Could not install the dependencies (no internet?)."; exit 1 }
+
+# the window is drawn by WebView2: part of Windows 11, may be missing on Windows 10
+$wv = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+if (-not ("HKLM:\SOFTWARE\WOW6432Node\$wv", "HKLM:\SOFTWARE\$wv", "HKCU:\Software\$wv" | Where-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv })) {
+    Install-WithWinget "Microsoft.EdgeWebView2Runtime" "Microsoft WebView2" "https://developer.microsoft.com/microsoft-edge/webview2/"
+}
+# Ollama and the models are offered by Orin itself on the first start
 
 # remove shortcuts left from the old name
 foreach ($old in @((Join-Path ([Environment]::GetFolderPath("Programs")) "LocalMind.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "LocalMind.lnk"))) {
