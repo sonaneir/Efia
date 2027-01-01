@@ -554,7 +554,7 @@ async def send(cid: str, req: Request):
         # recorded as a normal use_skill step so the chat shows it and the model sees it
         loaded = {m.get("content", "").split("\n", 1)[0] for m in chat["messages"] if m.get("name") == "use_skill"}
         for name in dict.fromkeys((body.get("skills") or []) + skills.mentioned(msg["content"])):
-            if f"# Скилл: {name}" in loaded:
+            if loaded & {f"# Skill: {name}", f"# Скилл: {name}"}:  # the second: chats made by older versions
                 continue
             cid_ = "call_skill_" + uuid.uuid4().hex[:8]
             chat["messages"].append({"role": "assistant", "content": "", "tool_calls": [{

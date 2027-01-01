@@ -16,6 +16,15 @@ class ProviderError(Exception):
     pass
 
 
+_NO_MEMORY = ("out of memory", "requires more system memory", "cuda error", "process has terminated", "failed to allocate", "unable to allocate")
+
+
+def no_memory(text):
+    """Did the model fail because video memory or RAM was taken by something else?"""
+    low = text.lower()
+    return any(x in low for x in _NO_MEMORY)
+
+
 def friendly_error(e, s=None):
     """Turns raw runner errors into something a user can act on."""
     t = str(e)
@@ -30,8 +39,8 @@ def friendly_error(e, s=None):
         return ("Эта модель не запускается в текущей версии Ollama — её формат слишком новый. "
                 "Обновите Ollama (ollama.com/download) или запустите модель в LM Studio или llama.cpp и подключите его "
                 "в настройках. Подробности: " + t[:300])
-    if "requires more system memory" in low or "out of memory" in low:
-        return "Не хватает памяти для этой модели. Выберите модель поменьше или закройте другие программы. " + t[:200]
+    if no_memory(t):
+        return "Модели не хватило памяти: её занимает другая программа или модель слишком большая. Закройте игры и тяжёлые программы или выберите модель поменьше."
     if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
         if provider:
             return f"{provider} не отвечает. Проверьте адрес и что сервер запущен."
@@ -92,14 +101,21 @@ async def stream_ollama(msgs, tools, s):
     if s["model"] not in models_manager.session_models:  # another model of Efia's in memory: free it first
         await models_manager.activate(s["model"], preload=False, s=s)
     models_manager.session_models.add(s["model"])
+    retried = False
     async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10)) as c:
-        for attempt in range(2):
+        for attempt in range(3):
             async with c.stream("POST", f"{base}/api/chat", json=body) as r:
                 if r.status_code >= 400:
                     err = (await r.aread()).decode("utf-8", "replace")
                     # model without thinking support -> retry without it
                     if attempt == 0 and "think" in body and "think" in err.lower():
                         body.pop("think")
+                        continue
+                    # the video card may still be busy with a picture or a game: free what is ours and try once more
+                    if attempt < 2 and no_memory(err) and not retried:
+                        retried = True
+                        await models_manager.unload([s["model"]], s)
+                        await asyncio.sleep(4)
                         continue
                     raise ProviderError(f"Ollama {r.status_code}: {err}")
                 async for line in r.aiter_lines():

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from . import catalog
+from . import catalog, sysmon
 from .config import DATA
 
 DIR = Path(os.environ.get("ORIN_MEDIA") or DATA / "media")  # ORIN_MEDIA: share the big files with a test copy
@@ -277,6 +277,24 @@ def blocked(prompt):
     return bool(_MINOR.search(prompt) and _SEXUAL.search(prompt))
 
 
+def background():
+    """Starts a generator with a lower priority, so that the window and other programs stay responsive."""
+    if sys.platform == "win32":
+        return [], {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS}
+    return ["nice", "-n", "5"], {}
+
+
+def _vram_limit():
+    """How much video memory the generator may use: what is free right now, minus a reserve for the desktop."""
+    total = catalog.hardware()["vram_gb"]
+    if not total:
+        return []
+    limit, gpu = total - 3, sysmon._safe_gpu()
+    if gpu:  # a game may be open: its memory is not ours
+        limit = min(limit, (gpu["total"] - gpu["used"]) / 2**30 - 1.5)
+    return ["--max-vram", str(max(3, int(limit)))]
+
+
 def _command(pack, prompt, w, h, frames, seed, image, out):
     cmd = [str(_exe())]
     for opt, f in _roles(pack).items():
@@ -284,9 +302,7 @@ def _command(pack, prompt, w, h, frames, seed, image, out):
     cmd += ["-p", prompt, "-W", str(w), "-H", str(h), "-s", str(seed), "-o", str(out), "--cfg-scale", "1"]
     # weights wait in RAM and visit the GPU one by one, so 8 GB cards manage too
     cmd += ["--offload-to-cpu", "--flash-attn", "off,diffusion=on"]
-    vram = catalog.hardware()["vram_gb"]
-    if vram:  # leave some video memory to the desktop and other programs
-        cmd += ["--max-vram", str(max(3, round(vram - 3)))]
+    cmd += _vram_limit()
     if pack == "image":
         return cmd + ["--steps", "8"]
     cmd += ["-M", "vid_gen", "--sampling-method", "lcm", "--steps", "3", "--sigmas", "1,0.757,0.522,0",
@@ -306,8 +322,7 @@ def _film_command(script, w, h, frames, seed, image, out, prompt, sound_only):
     head, body = src.split("\n\n", 1)
     block = "var {\n" + "".join(f"    {k} = {json.dumps(x, ensure_ascii=False)}\n" for k, x in v.items()) + "}\n\n"
     script.write_text(head + "\n\n" + block + body, "utf-8")
-    vram = catalog.hardware()["vram_gb"]
-    return [str(_exe()), "-M", "dgl", "--script", str(script)] + (["--max-vram", str(max(3, round(vram - 3)))] if vram else [])
+    return [str(_exe()), "-M", "dgl", "--script", str(script), *_vram_limit()]
 
 
 async def generate(pack, prompt, fmt="square", seconds=5, image=None, progress=None, free_memory=None, sound_only=False):
@@ -328,11 +343,11 @@ async def generate(pack, prompt, fmt="square", seconds=5, image=None, progress=N
         OUT.mkdir(parents=True, exist_ok=True)
         out = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}.{'png' if pack == 'image' else 'wav' if sound_only else 'webm'}"
         script = out.with_suffix(".dgl")
-        cmd = _film_command(script, w, h, frames, seed, image, out, prompt, sound_only) if pack == "film" \
-            else _command(pack, prompt, w, h, frames, seed, image, out)
+        cmd = await asyncio.to_thread(_film_command, script, w, h, frames, seed, image, out, prompt, sound_only) if pack == "film" \
+            else await asyncio.to_thread(_command, pack, prompt, w, h, frames, seed, image, out)
         t0 = time.time()
-        flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
-        proc = await asyncio.create_subprocess_exec(*cmd, cwd=_exe().parent,
+        nice, flags = background()
+        proc = await asyncio.create_subprocess_exec(*nice, *cmd, cwd=_exe().parent,
                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **flags)
         tail = collections.deque(maxlen=40)
         try:

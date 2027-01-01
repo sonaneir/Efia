@@ -56,12 +56,12 @@ def _find(name):
 def get_skill(name):
     sk = next((s for s in list_skills() if s["name"] == name), None)
     if not sk:
-        return f"Скилл '{name}' не найден. Доступны: {', '.join(s['name'] for s in list_skills()) or 'нет'}"
+        return f"Skill '{name}' not found. Available: {', '.join(s['name'] for s in list_skills()) or 'none'}"
     d = Path(sk["dir"])
     _, body = _parse((d / "SKILL.md").read_text("utf-8", errors="replace"))
     extra = [str(p) for p in d.rglob("*") if p.is_file() and p.name != "SKILL.md"]
-    files = ("\n\nФайлы скилла (читай через read_file, когда инструкции на них ссылаются):\n" + "\n".join(extra)) if extra else ""
-    return f"# Скилл: {name}\nПапка: {d}\n\n{body.strip()}{files}"
+    files = ("\n\nFiles of the skill (read them with read_file when the instructions refer to them):\n" + "\n".join(extra)) if extra else ""
+    return f"# Skill: {name}\nFolder: {d}\n\n{body.strip()}{files}"
 
 
 def mentioned(text):
@@ -145,7 +145,7 @@ def import_file(filename, data_b64):
 
 SCHEMA = {"type": "function", "function": {
     "name": "use_skill",
-    "description": "Загрузить полные инструкции скилла по имени. Вызывай ПЕРЕД ответом, если задача подходит "
-                   "под описание какого-либо скилла, и потом строго следуй инструкциям.",
-    "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "Имя скилла из списка"}},
+    "description": "Load the full instructions of a skill by name. Call it BEFORE answering when the task matches "
+                   "the description of a skill, then follow the instructions strictly.",
+    "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "Name of the skill from the list"}},
                    "required": ["name"]}}}

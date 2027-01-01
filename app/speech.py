@@ -8,8 +8,6 @@ import io
 import random
 import re
 import socket
-import subprocess
-import sys
 import time
 import uuid
 import wave
@@ -90,11 +88,11 @@ async def generate(lines, progress=None, free_memory=None):
         roles = media._roles("speech")
         cmd = [str(media._exe("llama")), "-m", str(media.MODELS / roles["-m"]["file"]), "-mm", str(media.MODELS / roles["-mm"]["file"]),
                "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-np", "1"]
-        flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        nice, flags = media.background()
         log = media.OUT / f"tmp-{uuid.uuid4().hex[:8]}.log"
         media.OUT.mkdir(parents=True, exist_ok=True)
         with open(log, "wb") as lf:
-            proc = await asyncio.create_subprocess_exec(*cmd, stdout=lf, stderr=lf, cwd=media._exe("llama").parent, **flags)
+            proc = await asyncio.create_subprocess_exec(*nice, *cmd, stdout=lf, stderr=lf, cwd=media._exe("llama").parent, **flags)
         try:
             async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=300, trust_env=False) as c:
                 await _ready(c, proc)

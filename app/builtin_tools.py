@@ -68,17 +68,17 @@ def _fn(name, desc, props, required=()):
 
 
 SCHEMAS = {
-    "web_search": _fn("web_search", "Поиск в интернете. Возвращает заголовки, ссылки и сниппеты.",
-                      {"query": {"type": "string"}, "max_results": {"type": "integer", "description": "по умолчанию 8"}},
+    "web_search": _fn("web_search", "Search the web. Returns titles, links and snippets.",
+                      {"query": {"type": "string"}, "max_results": {"type": "integer", "description": "default 8"}},
                       ["query"]),
-    "fetch_url": _fn("fetch_url", "Скачать веб-страницу и вернуть её основной текст (или сырой текст для не-HTML).",
+    "fetch_url": _fn("fetch_url", "Download a web page and return its main text (raw text for non-HTML).",
                      {"url": {"type": "string"}}, ["url"]),
-    "list_dir": _fn("list_dir", "Список файлов в папке (относительно рабочей папки или абсолютный путь).",
-                    {"path": {"type": "string", "description": "по умолчанию '.'"}}),
-    "read_file": _fn("read_file", "Прочитать текстовый файл.", {"path": {"type": "string"}}, ["path"]),
-    "write_file": _fn("write_file", "Создать или перезаписать текстовый файл в рабочей папке.",
+    "list_dir": _fn("list_dir", "List files in a folder (relative to the workspace, or an absolute path).",
+                    {"path": {"type": "string", "description": "default '.'"}}),
+    "read_file": _fn("read_file", "Read a text file.", {"path": {"type": "string"}}, ["path"]),
+    "write_file": _fn("write_file", "Create or overwrite a text file in the workspace.",
                       {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
-    "run_command": _fn("run_command", f"Выполнить команду {'PowerShell' if sys.platform == 'win32' else 'sh'} в рабочей папке. Таймаут 120 c.",
+    "run_command": _fn("run_command", f"Run a {'PowerShell' if sys.platform == 'win32' else 'sh'} command in the workspace. Timeout 120 s.",
                        {"command": {"type": "string"}}, ["command"]),
 }
 
@@ -152,7 +152,7 @@ async def web_search(s, query, max_results=8):
             if not items and err is not None and proxy_of(s):
                 return PROXY_DOWN.format(e=type(err).__name__)
     if not items:
-        return "Ничего не найдено."
+        return "Nothing found."
     return "\n\n".join(f"{i}. {t}\n{u}\n{sn}" for i, (t, u, sn) in enumerate(items, 1))
 
 
@@ -171,7 +171,7 @@ async def fetch_url(s, url):
     if "html" not in ctype:
         if ctype.startswith(("text/", "application/json", "application/xml")):
             return head + r.text
-        return head + f"(бинарный контент: {ctype}, {len(r.content)} байт)"
+        return head + f"(binary content: {ctype}, {len(r.content)} bytes)"
     soup = BeautifulSoup(r.text, "html.parser")
     for t in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "aside", "form", "iframe"]):
         t.decompose()
@@ -192,7 +192,7 @@ def _resolve(s, path, write=False):
         return p
     roots = [ws] if write else [ws, SKILLS.resolve()]
     if not any(p == r or r in p.parents for r in roots):
-        raise PermissionError(f"Путь вне рабочей папки запрещён настройками: {p}")
+        raise PermissionError(f"The settings do not allow paths outside the workspace: {p}")
     return p
 
 
@@ -201,7 +201,7 @@ async def list_dir(s, path="."):
     rows = []
     for e in sorted(p.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))[:500]:
         rows.append(f"{'[DIR] ' if e.is_dir() else ''}{e.name}" + ("" if e.is_dir() else f"  ({e.stat().st_size} B)"))
-    return f"{p}\n" + ("\n".join(rows) or "(пусто)")
+    return f"{p}\n" + ("\n".join(rows) or "(empty)")
 
 
 async def read_file(s, path):
@@ -212,7 +212,7 @@ async def write_file(s, path, content):
     p = _resolve(s, path, write=True)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, "utf-8")
-    return f"Записано {len(content)} символов в {p}"
+    return f"Wrote {len(content)} characters to {p}"
 
 
 async def run_command(s, command):
@@ -229,7 +229,7 @@ async def run_command(s, command):
         out, _ = await asyncio.wait_for(proc.communicate(), 120)
     except asyncio.TimeoutError:
         proc.kill()
-        return "Таймаут 120 c — процесс остановлен."
+        return "Timeout 120 s, the process was stopped."
     return f"exit code {proc.returncode}\n" + out.decode("utf-8", errors="replace")
 
 

@@ -271,7 +271,7 @@ function addToolCard(block, name, args) {
 }
 function finishToolCard(card, result) {
   card.classList.remove("running");
-  if (/^(Ошибка|ОШИБКА|Отказано|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
+  if (/^(Error|Refused|Tool .* is not available|Ошибка|ОШИБКА|Отказано|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
   card.querySelector(".result").textContent = result;
   updateSteps(card.closest(".steps"));
 }
@@ -345,6 +345,7 @@ async function send(content, regenerate = false, opts = {}) {
       body: JSON.stringify({ content, images, model, regenerate, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
     });
     if (!r.ok) throw new Error(await r.text());
+    loadChats();  // the chat is saved by now: show it in the list at once, not after the answer
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
     while (true) {

@@ -33,66 +33,65 @@ async def _sync(v):
     return v
 
 
+# Everything the model reads is in English: with instructions in another language it starts answering in that language
 def _tool_guide(s):
     """Tell the model to use tools on its own (like Claude), and what the user switched off."""
-    t = s["tools"]
-    on, lines = [], []
+    t, lines = s["tools"], []
     if t.get("web_search"):
-        on.append("web_search")
-        lines.append("- web_search — сам, без вопроса, когда ответ зависит от свежих или проверяемых фактов: "
-                     "новости, цены, курсы, погода, версии программ, расписания, люди и компании, всё после твоей даты обучения, "
-                     "или когда не уверен. Для общих знаний, кода, переводов и рассуждений поиск не нужен.")
+        lines.append("- web_search: on your own, without asking, when the answer depends on fresh or checkable facts: "
+                     "news, prices, rates, weather, software versions, schedules, people and companies, anything after your training date, "
+                     "or when you are not sure. Not needed for general knowledge, code, translation and reasoning.")
     if t.get("fetch_url"):
-        on.append("fetch_url")
-        lines.append("- fetch_url — открыть ссылку, которую дал пользователь, или лучший результат поиска, чтобы ответить точно. "
-                     "Указывай источники ссылками.")
+        lines.append("- fetch_url: open a link the user gave, or the best search result, to answer precisely. Cite sources as links.")
     if t.get("read_file") or t.get("list_dir"):
-        lines.append("- list_dir / read_file — когда речь о файлах пользователя или рабочей папке.")
+        lines.append("- list_dir / read_file: when it is about the user's files or the workspace folder.")
     if t.get("write_file"):
-        lines.append("- write_file — когда просят создать или сохранить файл.")
+        lines.append("- write_file: when asked to create or save a file.")
     if t.get("generate_image"):
-        lines.append("- generate_image — когда просят нарисовать, сгенерировать или показать картинку. Картинка сразу появится в чате.")
+        lines.append("- generate_image: when asked to draw, generate or show a picture. It appears in the chat at once.")
     if t.get("generate_video"):
-        lines.append("- generate_video — когда просят видео, анимацию или оживить картинку. Может быть со звуком и репликами (sound: true).")
+        lines.append("- generate_video: when asked for a video, an animation or to animate a picture. Can have sound and spoken lines (sound: true).")
     if t.get("generate_speech"):
-        lines.append("- generate_speech — когда просят озвучить, прочитать вслух, записать речь или диалог. Голоса придумывай сам; "
-                     "не имитируй голоса реальных людей.")
+        lines.append("- generate_speech: when asked to voice something, read it aloud, record speech or a dialogue. Invent the voices yourself; "
+                     "do not imitate the voices of real people.")
     if t.get("generate_sound"):
-        lines.append("- generate_sound — когда просят звук, шум, эффект или короткую музыку без видео.")
+        lines.append("- generate_sound: when asked for a sound, noise, effect or short music without video.")
     if t.get("run_command"):
-        lines.append("- run_command — только когда без команды не обойтись; опасные команды не запускай.")
-    off = [label for n, label in (("web_search", "поиск в интернете"), ("fetch_url", "открытие веб-страниц"),
-                                  ("write_file", "запись файлов"), ("generate_image", "создание картинок"),
-                                  ("generate_video", "создание видео"), ("generate_speech", "озвучка"), ("generate_sound", "создание звуков"), ("run_command", "команды")) if not t.get(n)]
-    text = "## Инструменты\nИспользуй инструменты сам, когда они помогают ответить лучше; не спрашивай разрешения и не объявляй заранее.\n" + "\n".join(lines)
+        lines.append("- run_command: only when there is no other way; never run dangerous commands.")
+    off = [label for n, label in (("web_search", "web search"), ("fetch_url", "opening web pages"), ("write_file", "writing files"),
+                                  ("generate_image", "creating images"), ("generate_video", "creating video"),
+                                  ("generate_speech", "speech"), ("generate_sound", "creating sounds"), ("run_command", "commands")) if not t.get(n)]
+    text = "## Tools\nUse tools on your own when they help to answer better; do not ask permission or announce them.\n" + "\n".join(lines)
     if off:
-        text += "\nПользователь выключил: " + ", ".join(off) + \
-                ". Не обещай этого делать; если без этого не ответить точно — так и скажи."
+        text += "\nThe user switched off: " + ", ".join(off) + \
+                ". Do not promise to do these; if you cannot answer precisely without them, say so."
     return text
 
 
 def system_prompt(s):
     parts = [s["system_prompt"].strip(),
-             f"Текущая дата и время: {time.strftime('%Y-%m-%d %H:%M')}.",
-             f"Рабочая папка для файлов: {s['workspace']}"]
-    parts.append(_tool_guide(s))
+             f"Current date and time: {time.strftime('%Y-%m-%d %H:%M')}.",
+             f"Workspace folder for files: {s['workspace']}",
+             _tool_guide(s)]
     sk = skills.list_skills()
     if sk:
         parts.append(
-            "## Скиллы\n"
-            "Скилл — набор проверенных инструкций для определённого типа задач. Перед ответом проверь, "
-            "подходит ли задача под описание одного из скиллов ниже. Если подходит — сначала вызови "
-            "use_skill с его именем, прочитай инструкции и следуй им. Если скилл уже загружен в этом чате "
-            "(есть результат use_skill), повторно не загружай.\n<available_skills>\n" +
+            "## Skills\n"
+            "A skill is a set of proven instructions for a certain kind of task. Before answering, check whether the task "
+            "matches the description of a skill below. If it does, first call use_skill with its name, read the instructions "
+            "and follow them. If the skill is already loaded in this chat (there is a use_skill result), do not load it again."
+            "\n<available_skills>\n" +
             "\n".join(f"<skill><name>{x['name']}</name><description>{x['description']}</description></skill>" for x in sk) +
             "\n</available_skills>")
+    parts.append("Write the answer in the language of the user's last message, whatever language these instructions, "
+                 "tool results or web pages are in.")
     return "\n\n".join(parts)
 
 
 MAX_CALLS_PER_ROUND = 4   # a model spamming tool calls in one reply
 MAX_SAME_TOOL = 5         # e.g. web_search at most 5 times per answer
-WRAP_UP = ("Хватит инструментов: данных уже достаточно. Не вызывай больше инструменты — "
-           "сразу дай пользователю итоговый ответ по тому, что уже нашёл. Если чего-то не нашёл, так и скажи.")
+WRAP_UP = ("No more tools: there is enough data. Do not call any more tools, give the user the final answer now "
+           "from what you have found, in the language of their last message. If something was not found, say so.")
 
 
 async def _until_cancel(coro, cancel):
@@ -119,9 +118,9 @@ async def run_direct(chat, s, emit, cancel, name, args):
     emit({"type": "tool_start", "id": tc["id"], "name": name, "args": args})
     try:
         ok, res = await _until_cancel(media_tools.run(name, args, chat, s, emit), cancel)
-        res = res if ok else {"text": "Отменено пользователем."}
+        res = res if ok else {"text": "Cancelled by the user."}
     except Exception as e:
-        res = {"text": f"Ошибка: {e}"}
+        res = {"text": f"Error: {e}"}
     _tool_result(chat, emit, tc["id"], name, res)
 
 
@@ -186,18 +185,18 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
             per_tool[name] = per_tool.get(name, 0) + 1
             emit({"type": "tool_start", "id": tc["id"], "name": name, "args": args})
             if cancel.is_set():
-                result = "Отменено пользователем."
+                result = "Cancelled by the user."
             elif key in seen:
                 # the same call again: a loop. Don't run it, push the model to answer.
-                result = "Этот вызов с теми же аргументами уже был, результат выше. Не повторяй его — отвечай по найденному."
+                result = "This call with the same arguments was already made, its result is above. Do not repeat it, answer from what you have."
                 seen[key] += 1
                 if seen[key] >= 2:
                     wrap_up = True
             elif per_tool[name] > MAX_SAME_TOOL:
-                result = f"Лимит вызовов {name} на один ответ исчерпан. Отвечай по уже найденному."
+                result = f"The limit of {name} calls for one answer is reached. Answer from what you have."
                 wrap_up = True
             elif name not in dispatch:
-                result = f"Инструмент '{name}' недоступен."
+                result = f"Tool '{name}' is not available."
             else:
                 seen[key] = 0
                 try:
@@ -205,14 +204,14 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
                     if ok and isinstance(res, dict):
                         extra, res = res, res["text"]
                         shown = True
-                    result = str(res) if ok else "Отменено пользователем."
+                    result = str(res) if ok else "Cancelled by the user."
                 except TypeError as e:
-                    result = f"Неверные аргументы: {e}"
+                    result = f"Error: wrong arguments: {e}"
                 except Exception as e:
-                    result = f"Ошибка: {type(e).__name__}: {e}"
+                    result = f"Error: {type(e).__name__}: {e}"
                     traceback.print_exc()
             if len(result) > limit:
-                result = result[:limit] + f"\n\n[...обрезано, всего {len(result)} символов]"
+                result = result[:limit] + f"\n\n[...cut, {len(result)} characters in total]"
             _tool_result(chat, emit, tc["id"], name, {**extra, "text": result})
             if cancel.is_set():
                 return
