@@ -12,6 +12,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from . import search
+from .skills import OFFICIAL
 from ..config import SKILLS
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -181,7 +182,7 @@ def _resolve(s, path, write=False):
     p = (p if p.is_absolute() else ws / p).resolve()
     if s.get("allow_outside_workspace"):
         return p
-    roots = [ws] if write else [ws, SKILLS.resolve()]
+    roots = [ws] if write else [ws, SKILLS.resolve(), OFFICIAL]
     if not any(p == r or r in p.parents for r in roots):
         raise PermissionError(f"The settings do not allow paths outside the workspace: {p}")
     return p

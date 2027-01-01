@@ -6,7 +6,7 @@ import time
 import traceback
 import uuid
 
-from . import builtin_tools, skills
+from . import builtin_tools, memory, skills
 from ..config import load_settings
 from ..generate import media_tools
 from ..models import providers
@@ -27,6 +27,12 @@ def build_tools(s, chat, emit, before_media=None):
     if skills.list_skills():
         schemas.append(skills.SCHEMA)
         dispatch["use_skill"] = lambda a: _sync(skills.get_skill(a.get("name", "")))
+    if any(x["name"] == "skill-creator" for x in skills.list_skills()):  # switched off: the model does not write skills
+        schemas.append(skills.PROPOSE)
+        dispatch["propose_skill"] = lambda a: skills.propose(**a)
+    if s.get("memory"):
+        schemas.extend(memory.SCHEMAS)
+        dispatch.update({n: (lambda f: lambda a: f(**a))(f) for n, f in memory.FUNCS.items()})
     for exposed, schema, server, tool in manager.tool_schemas():
         schemas.append(schema)
         dispatch[exposed] = (lambda srv, t: lambda a: srv.call(t, a))(server, tool)
@@ -75,7 +81,7 @@ def _tool_guide(s):
     return text
 
 
-def system_prompt(s):
+def system_prompt(s, chat=None):
     parts = [s["system_prompt"].strip(),
              # to the hour: with minutes the beginning is new every minute, and the model reads the whole chat again each time
              f"Today is {builtin_tools.today()}, between {time.strftime('%H')}:00 and {time.strftime('%H')}:59. The current year is {time.strftime('%Y')}. "
@@ -92,6 +98,8 @@ def system_prompt(s):
             "\n<available_skills>\n" +
             "\n".join(f"<skill><name>{x['name']}</name><description>{x['description']}</description></skill>" for x in sk) +
             "\n</available_skills>")
+    if s.get("memory"):
+        parts.append(memory.prompt(chat))
     parts.append(f"Remember: today is {builtin_tools.today()}. Whatever you remember as the newest, latest, current or best is from "
                  "an earlier year: " + ("search before naming it." if s["tools"].get("web_search") else "say so when you name it."))
     parts.append("Write the answer in the language of the user's last message, whatever language these instructions, "
@@ -101,6 +109,7 @@ def system_prompt(s):
 
 MAX_CALLS_PER_ROUND = 4   # a model spamming tool calls in one reply
 MAX_SAME_TOOL = 5         # e.g. web_search at most 5 times per answer
+MAX_FORGET = 2            # asked to forget one thing, a model once deleted all the notes
 WRAP_UP = ("No more tools: there is enough data. Do not call any more tools, give the user the final answer now "
            "from what you have found, in the language of their last message. If something was not found, say so.")
 
@@ -181,7 +190,7 @@ async def run_direct(chat, s, emit, cancel, name, args):
 
 
 def _tool_result(chat, emit, cid, name, res):
-    extra = {k: res[k] for k in ("media", "need") if res.get(k)}
+    extra = {k: res[k] for k in ("media", "need", "memory", "draft") if res.get(k)}
     chat["messages"].append({"role": "tool", "tool_call_id": cid, "name": name, "content": res["text"], **extra})
     emit({"type": "tool_end", "id": cid, "result": res["text"], **extra})
 
@@ -189,7 +198,9 @@ def _tool_result(chat, emit, cid, name, res):
 def opening(chat, s):
     """What the model has to read before the next question: kept the same as in run_turn."""
     chat = chat or {"messages": []}
-    msgs = [{"role": "system", "content": system_prompt(s)}] + [m for m in chat["messages"] if not _blank(m)]
+    msgs = [{"role": "system", "content": system_prompt(s, chat)}] + [m for m in chat["messages"] if not _blank(m)]
+    if s.get("memory"):
+        msgs = memory.language(msgs)
     return providers._to_ollama(msgs), build_tools(s, chat, lambda e: None)[0]
 
 
@@ -206,8 +217,10 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
     wrap_up = False
     for rnd in range(rounds):
         final = wrap_up or rnd == rounds - 1
-        sysmsg = system_prompt(s) + ("\n\n" + WRAP_UP if final else "")
+        sysmsg = system_prompt(s, chat) + ("\n\n" + WRAP_UP if final else "")
         msgs = [{"role": "system", "content": sysmsg}] + [m for m in chat["messages"] if not _blank(m)]
+        if s.get("memory"):
+            msgs = memory.language(msgs)
         a = {"role": "assistant", "content": "", "tool_calls": []}
         chat["messages"].append(a)
         emit({"type": "assistant_start"})
@@ -266,6 +279,8 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
                 seen[key] += 1
                 if seen[key] >= 2:
                     wrap_up = True
+            elif name == "forget" and per_tool[name] > MAX_FORGET:
+                result = "Error: not deleted, too many notes at once. To delete everything the user presses Settings → Memory → Forget everything."
             elif per_tool[name] > MAX_SAME_TOOL:
                 result = f"The limit of {name} calls for one answer is reached. Answer from what you have."
                 wrap_up = True
@@ -282,7 +297,7 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
                     ok, res = (False, None) if cancel.is_set() else await _until_cancel(run(args), cancel)
                     if ok and isinstance(res, dict):
                         extra, res = res, res["text"]
-                        shown = True
+                        shown = shown or bool(extra.get("media") or extra.get("need"))
                     result = str(res) if ok else "Cancelled by the user."
                 except TypeError as e:
                     result = f"Error: wrong arguments: {e}"

@@ -27,6 +27,7 @@ DEFAULTS = {
     "base_url": "http://localhost:11434",   # local models: Ollama
     "providers": [],                 # more model sources, OpenAI-compatible: [{"id", "name", "url", "key"}]
     "disabled_skills": [],
+    "memory": True,                  # notes about the person between chats (app/chat/memory.py)
     "suggest_models": True,          # remind about fresh uncensored models
     "model": "",
     "system_prompt": DEFAULT_SYSTEM,

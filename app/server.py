@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 
 from . import update
-from .chat import agent, mcp_manager, skills, titles
+from .chat import agent, mcp_manager, memory, skills, titles
 from .generate import media, media_tools
 from .models import catalog, engine, models_manager, providers
 from .system import setup, sysmon, tor
@@ -23,11 +23,13 @@ from .chat.mcp_manager import manager
 
 STATIC = ROOT / "static"
 running: dict[str, asyncio.Event] = {}
+open_chats: dict[str, dict] = {}  # chats whose answer is being written: on disk they are older
 models_manager.opening = agent.opening
 
 
 @asynccontextmanager
 async def lifespan(app):
+    skills.settle()
     asyncio.create_task(manager.reload())
     models_manager.busy = lambda: bool(running)
     asyncio.create_task(models_manager.maintenance_loop())
@@ -462,7 +464,9 @@ async def save_skill(req: Request):
 async def import_skill(req: Request):
     b = await req.json()
     try:
-        return {"names": skills.import_file(b.get("filename", ""), b.get("data", ""))}
+        return {"names": skills.import_file(b.get("filename", ""), b.get("data", ""), bool(b.get("replace")))}
+    except skills.Exists as e:
+        return {"exists": str(e)}
     except Exception as e:
         raise HTTPException(400, f"Не удалось импортировать: {e}")
 
@@ -478,8 +482,93 @@ async def toggle_skill(name: str, req: Request):
 
 @app.delete("/api/skills/{name}")
 def delete_skill(name: str):
-    skills.delete(name)
+    try:
+        skills.delete(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return {"ok": True}
+
+
+@app.post("/api/skills/{name}/copy")
+def copy_skill(name: str):
+    try:
+        return {"name": skills.copy(name)}
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------------------------------------------------------------- memory
+MEMORY_SAYS = {"empty": "Напишите, что запомнить", "long": f"Слишком длинно: до {memory.MAX_FACT} символов",
+               "secret": "Похоже на пароль, ключ или номер карты. Такое Efia не хранит",
+               "full": "Память заполнена. Удалите что-нибудь ненужное"}
+
+
+def _memory(fn, *a):
+    try:
+        return fn(*a)
+    except memory.Refused as e:
+        raise HTTPException(400, MEMORY_SAYS[str(e)])
+
+
+@app.get("/api/memory")
+def get_memory():
+    return {"items": memory.items(), "on": load_settings()["memory"]}
+
+
+@app.post("/api/memory")
+async def add_memory(req: Request):
+    return _memory(memory.add, (await req.json()).get("text"))[0]
+
+
+@app.put("/api/memory/{mid}")
+async def change_memory(mid: int, req: Request):
+    item = _memory(memory.change, mid, (await req.json()).get("text"))
+    if not item:
+        raise HTTPException(404, "Этой записи уже нет")
+    return item
+
+
+@app.delete("/api/memory/{mid}")
+def delete_memory(mid: int):
+    memory.remove(mid)
+    return {"ok": True}
+
+
+@app.delete("/api/memory")
+def clear_memory():
+    memory.clear()
+    return {"ok": True}
+
+
+@app.post("/api/chats/{cid}/note")
+async def answer_note(cid: str, req: Request):
+    """A button under what the model did in the chat: take a note back, save a drafted skill or not.
+    The chat keeps the choice, and the model learns about it."""
+    b = await req.json()
+    chat = open_chats.get(cid) or _load(cid)  # an answer may be running: it saves its own copy at the end
+    m = next((m for m in chat["messages"] if m.get("tool_call_id") == b.get("id")), None)
+    notes = m and (m.get("memory") or [m.get("draft")]) or []
+    n = b.get("n") or 0
+    note = notes[n] if isinstance(n, int) and 0 <= n < len(notes) else None
+    if not note or note.get("state"):
+        raise HTTPException(409, "Это уже решено")
+    if m.get("memory"):
+        if not _memory(memory.undo, note):
+            raise HTTPException(409, "Эта запись с тех пор изменилась. Посмотрите в Настройки → Память")
+        note["state"] = "undone"
+        m["content"] = "\n".join([x for x in m["content"].split("\n") if not x.endswith(note["text"])] +
+                                 [f"The user took this change of the memory back, do not make it again: {note['text']}"])
+    elif b.get("save"):
+        try:
+            name = skills.accept(note)
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, str(e))
+        note["state"], m["content"] = "saved", f"The user saved the skill '{name}'."
+    else:
+        note["state"], m["content"] = "dropped", "The user did not save this draft."
+    if cid not in open_chats:
+        _write(chat)
+    return {"state": note["state"]}
 
 
 # ---------------------------------------------------------------- chats
@@ -740,6 +829,7 @@ async def send(cid: str, req: Request):
     q: asyncio.Queue = asyncio.Queue()
     cancel = asyncio.Event()
     running[cid] = cancel
+    open_chats[cid] = chat
 
     async def work():
         t0 = time.time()
@@ -765,6 +855,7 @@ async def send(cid: str, req: Request):
             chat.pop("_tps", None)
             _save_answer(chat)
             running.pop(cid, None)
+            open_chats.pop(cid, None)
             agent.without_tor.discard(cid)
             pending = not direct and any(m.get("content") or m.get("tool_calls") for m in answers) and titles.due(chat)
             if pending:

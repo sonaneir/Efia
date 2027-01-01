@@ -1,9 +1,5 @@
 # personal data: chats, settings (may hold an API key), logs, model usage, downloaded catalog
-data/*
-# ...but ship the example skill
-!data/skills/
-data/skills/*
-!data/skills/web-research/
+data/
 
 __pycache__/
 *.pyc

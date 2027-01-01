@@ -381,6 +381,29 @@ button.danger-text:hover { color: var(--err); }
 @media (max-width: 760px) { .prov { grid-template-columns: 1fr 1fr; } }
 .mm-search { width: 100%; margin-bottom: 6px; }
 
+/* ---------------------------------------------------------- memory and drafts of skills */
+.note-line { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--line-strong); font-size: 13px; color: var(--text2); }
+.note-line b { font-weight: 500; color: var(--text); flex: none; }
+.note-text { min-width: 0; overflow-wrap: anywhere; }
+.note-line button { flex: none; }
+.note-line .took, .draft .took { margin-left: auto; font-size: 12px; color: var(--text3); flex: none; }
+.undone .note-text { text-decoration: line-through; color: var(--text3); }
+.draft { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.draft-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.draft pre { margin: 0; padding: 8px 0; border: 0; border-radius: 0; max-height: 320px; overflow: auto; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft pre i { display: block; font-style: normal; padding: 0 12px; }
+.draft pre .add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.draft pre .del { background: color-mix(in srgb, var(--err) 11%, transparent); text-decoration: line-through; color: var(--text2); }
+.draft pre .gap { color: var(--text3); }
+.draft .row-btns { padding: 8px 12px; border-top: 1px solid var(--line); justify-content: flex-end; }
+.draft.undone pre { opacity: .5; }
+#memAdd { display: flex; gap: 8px; margin: 12px 0; }
+#memAdd input { flex: 1; }
+.mem { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mem .note-text, .mem input { flex: 1; }
+#memList { margin-bottom: 10px; }
+#memClear { justify-self: start; align-self: flex-start; }
+
 /* ---------------------------------------------------------- skills */
 .skill-ico { color: var(--text2); flex: none; }
 .skill-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; }

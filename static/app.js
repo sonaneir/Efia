@@ -145,7 +145,7 @@ function renderChat(chat) {
       if (m.error) addError(block, m.error);
       if (m.content) { const t = textEl(block); t.dataset.raw = m.content; t.innerHTML = renderMarkdown(m.content); }
       if (m.meta) addActions(block, m.meta);
-    } else if (m.role === "tool" && cards[m.tool_call_id]) { finishToolCard(cards[m.tool_call_id], m.content); addMedia(block, m, cards[m.tool_call_id].call); }
+    } else if (m.role === "tool" && cards[m.tool_call_id]) { finishToolCard(cards[m.tool_call_id], m.content); addNote(block, m, m.tool_call_id, cards[m.tool_call_id]); addMedia(block, m, cards[m.tool_call_id].call); }
   }
   scrollDown(true);
 }
@@ -350,6 +350,7 @@ function addThinking(block, text, open) {
 const STEP_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Открыта страница", list_dir: "Просмотр папки", read_file: "Прочитан файл",
   write_file: "Записан файл", run_command: "Команда", use_skill: "Скилл",
+  remember: "Память", forget: "Память", propose_skill: "Черновик скилла",
   generate_image: "Картинка", generate_video: "Видео", generate_speech: "Озвучка", generate_sound: "Звук",
 };
 const stepLabel = name => STEP_LABELS[name] || (name.includes("__") ? name.split("__").join(" · ") : name);
@@ -393,6 +394,40 @@ function finishToolCard(card, result) {
   if (/^(Error|Refused|Tool .* is not available|Ошибка|ОШИБКА|Отказано|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
   card.querySelector(".result").textContent = result;
   updateSteps(card.closest(".steps"));
+}
+// what the model changed for good: a note in the memory (can be taken back) or a drafted skill (saved only by the person)
+const NOTE_STATE = { undone: "Отменено", saved: "Скилл сохранён", dropped: "Не сохранено" };
+function addNote(block, m, id, step) {
+  const notes = m.memory || (m.draft ? [m.draft] : []); if (!notes.length) return;
+  const g = step.closest(".steps"); step.remove();  // the note says it all: no step beside it
+  if (g.querySelector(".tool")) updateSteps(g); else g.remove();
+  notes.forEach((n, i) => block.append(noteEl(n, !!m.memory, id, i)));
+}
+function noteEl(n, memory, id, i) {
+  const chat = currentId, d = document.createElement("div");
+  if (memory) {
+    d.className = "note-line";
+    d.innerHTML = `<b>${{ added: "Запомнил", changed: "Исправил в памяти", removed: "Забыл" }[n.did]}</b><span class="note-text">${escapeHtml(n.text)}</span><button type="button" class="ghost small" data-n="undo">Отменить</button>`;
+  } else {
+    d.className = "draft";
+    const rows = [...n.diff], same = rows.map((r, i) => n.update && !rows.slice(Math.max(0, i - 2), i + 3).some(x => x[0] !== " "));
+    const body = rows.map(([k, line], i) => same[i] ? (same[i - 1] ? "" : `<i class="gap">⋯</i>`) : `<i class="${n.update ? { "+": "add", "-": "del" }[k] || "" : ""}">${escapeHtml(line) || " "}</i>`).join("");
+    d.innerHTML = `<div class="draft-head">${SKILL_ICON}<span class="sk-name">${escapeHtml(n.name)}</span><span class="mtag">${n.update ? "изменения" : "новый скилл"}</span></div>
+      <pre>${body}</pre><div class="row-btns"><button type="button" class="ghost small" data-n="drop">Не сохранять</button><button type="button" class="primary small" data-n="save">Сохранить</button></div>`;
+  }
+  const over = state => {
+    d.querySelectorAll("button").forEach(b => b.remove());
+    (d.querySelector(".row-btns") || d).insertAdjacentHTML("beforeend", `<span class="took">${NOTE_STATE[state]}</span>`);
+    d.classList.toggle("undone", state !== "saved");
+  };
+  d.onclick = async e => {
+    const a = e.target.dataset.n; if (!a) return;
+    const all = d.querySelectorAll("button"); all.forEach(b => b.disabled = true);
+    try { over((await api(`/api/chats/${chat}/note`, { method: "POST", body: JSON.stringify({ id, n: i, save: a === "save" }) })).state); if (a === "save") refreshSkillList(); }
+    catch (err) { toast(err.message, "err"); all.forEach(b => b.disabled = false); }
+  };
+  if (n.state) over(n.state);
+  return d;
 }
 function textEl(block) {
   let t = lastContent(block);
@@ -495,7 +530,7 @@ async function send(content, regenerate = false, opts = {}) {
           case "tool_start":
             if (text) { flush(); text = null; }
             cards[ev.id] = addToolCard(block, ev.name, ev.args); scrollDown(); break;
-          case "tool_end": finishToolCard(cards[ev.id], ev.result); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
+          case "tool_end": finishToolCard(cards[ev.id], ev.result); addNote(block, ev, ev.id, cards[ev.id]); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
           case "tor": torCard = askTor(block, ev, torCard); scrollDown(); break;
           case "error": addError(block, ev.text); break;
           case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
@@ -524,6 +559,7 @@ const PHASE = {
   thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
   tor: "Ждёт Tor", web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
+  remember: "Запоминает", forget: "Забывает", propose_skill: "Готовит скилл",
   generate_image: "Рисует", generate_video: "Создаёт видео", generate_speech: "Озвучивает", generate_sound: "Создаёт звук",
 };
 // animations run on one shared clock: if an element is re-created or moved, it continues
@@ -943,6 +979,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "mcp") loadMcp();
   if (b.dataset.tab === "skills") loadSkills();
+  if (b.dataset.tab === "memory") loadMemory();
   if (b.dataset.tab === "models") { loadOllamaModels(); loadCatalog(); pollMedia(); }
   if (b.dataset.tab !== "skills") closeSkillEditor();
 });
@@ -1263,16 +1300,19 @@ async function loadSkills() {
   $("#skillList").innerHTML = d.skills.map(s => `
     <div class="skill-card ${s.enabled ? "" : "off"}" data-name="${escapeHtml(s.name)}">
       ${SKILL_ICON}
-      <div class="m-main"><div class="sk-name">${escapeHtml(s.name)}</div>
+      <div class="m-main"><div class="sk-name">${escapeHtml(s.name)}${s.official ? ` <span class="mtag">официальный</span>` : ""}</div>
         <div class="m-meta">${escapeHtml(s.description || "без описания")}${s.files > 0 ? ` · файлов: ${s.files}` : ""}</div></div>
-      <button type="button" class="ghost small" data-act="edit">Изменить</button>
-      <button type="button" class="ghost small danger-text" data-act="delete">Удалить</button>
+      ${s.official ? `<button type="button" class="ghost small" data-act="view">Открыть</button><button type="button" class="ghost small" data-act="copy">Сделать копию</button>`
+        : `<button type="button" class="ghost small" data-act="edit">Изменить</button>
+      <button type="button" class="ghost small danger-text" data-act="delete">Удалить</button>`}
       <label class="switch" title="${s.enabled ? "Включён" : "Выключен"}"><input type="checkbox" data-act="toggle" ${s.enabled ? "checked" : ""}><span></span></label>
     </div>`).join("") || "<p class='hint'>Скиллов пока нет — создайте или импортируйте .zip со скиллом Claude.</p>";
 }
 let editingSkill = null;
 function openSkillEditor(sk) {
   editingSkill = sk?.name || null;
+  for (const f of ["#skName", "#skDesc", "#skBody"]) $(f).readOnly = !!sk?.official;
+  $("#skSave").hidden = !!sk?.official; $("#skCancel").textContent = sk?.official ? "Закрыть" : "Отмена";
   $("#skName").value = sk?.name || ""; $("#skDesc").value = sk?.description || ""; $("#skBody").value = sk?.body || "";
   $("#skillEditor").hidden = false; $("#skillList").hidden = true; $("#skName").focus();
 }
@@ -1289,7 +1329,11 @@ $("#skillList").onclick = async e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const name = el.closest(".skill-card").dataset.name, enc = encodeURIComponent(name);
   if (el.dataset.act === "toggle") { await api(`/api/skills/${enc}/toggle`, { method: "POST", body: JSON.stringify({ enabled: el.checked }) }); return loadSkills(); }
-  if (el.dataset.act === "edit") return openSkillEditor(await api(`/api/skills/${enc}`));
+  if (el.dataset.act === "copy") {
+    try { const { name: made } = await api(`/api/skills/${enc}/copy`, { method: "POST" }); await loadSkills(); return openSkillEditor(await api(`/api/skills/${encodeURIComponent(made)}`)); }
+    catch (err) { return toast(err.message, "err"); }
+  }
+  if (["edit", "view"].includes(el.dataset.act)) return openSkillEditor(await api(`/api/skills/${enc}`));
   if (el.dataset.act === "delete" && await uiConfirm(`Удалить скилл ${name}?`, "Папка скилла будет удалена с диска.", "Удалить")) {
     await api(`/api/skills/${enc}`, { method: "DELETE" }); loadSkills(); toast("Скилл удалён");
   }
@@ -1298,10 +1342,40 @@ $("#skillImport").onchange = e => { const f = e.target.files[0]; e.target.value 
 async function importSkill(f) {
   const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
   try {
-    const { names } = await api("/api/skills/import", { method: "POST", body: JSON.stringify({ filename: f.name, data }) });
-    toast(`Импортировано: ${names.join(", ")}`); loadSkills();
+    const put = replace => api("/api/skills/import", { method: "POST", body: JSON.stringify({ filename: f.name, data, replace }) });
+    let r = await put(false);
+    if (r.exists) {
+      if (!await uiConfirm(`Обновить ${r.exists}?`, "Такой скилл у вас уже есть. Его файлы заменятся новыми.", "Обновить")) return;
+      r = await put(true); toast(`Обновлено: ${r.names.join(", ")}`);
+    } else toast(`Импортировано: ${r.names.join(", ")}`);
+    loadSkills();
   } catch (err) { toast(err.message, "err"); }
 }
+
+// ------------------------------------------------------------------ Settings → Memory
+async function loadMemory() {
+  const { items } = await api("/api/memory");
+  $("#memList").innerHTML = [...items].reverse().map(x => `<div class="mem" data-id="${x.id}"><span class="note-text">${escapeHtml(x.text)}</span>
+    <button type="button" class="ghost small" data-m="edit">Изменить</button><button type="button" class="ghost small danger-text" data-m="delete">Удалить</button></div>`).join("")
+    || "<p class='hint'>Пока пусто. Расскажите о себе в чате или добавьте запись здесь.</p>";
+  $("#memClear").hidden = !items.length;
+}
+const memSay = async (path, method, text) => {
+  try { await api("/api/memory" + path, { method, ...(text != null ? { body: JSON.stringify({ text }) } : {}) }); await loadMemory(); return true; }
+  catch (e) { toast(e.message, "err"); return false; }
+};
+$("#memAdd").onsubmit = async e => { e.preventDefault(); e.stopPropagation(); if (await memSay("", "POST", $("#memText").value)) $("#memText").value = ""; };
+$("#memClear").onclick = async () => { if (await uiConfirm("Забыть всё?", "Все записи памяти будут удалены. Чаты останутся.", "Забыть всё")) memSay("", "DELETE"); };
+$("#memList").onclick = e => {
+  const a = e.target.dataset.m; if (!a) return;
+  const row = e.target.closest(".mem"), id = row.dataset.id;
+  if (a === "delete") return memSay("/" + id, "DELETE");
+  const was = row.querySelector(".note-text").textContent;
+  row.innerHTML = `<input maxlength="300"><button type="button" class="ghost small">Отмена</button><button type="button" class="primary small">Сохранить</button>`;
+  const [input, no, yes] = row.children;
+  input.value = was; input.focus(); no.onclick = loadMemory; yes.onclick = () => memSay("/" + id, "PUT", input.value);
+  input.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); yes.onclick(); } if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); loadMemory(); } };
+};
 
 // ------------------------------------------------------------------ composer: /skills
 let slashIdx = 0, slashItems = [];

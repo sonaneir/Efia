@@ -109,6 +109,7 @@
     <button data-tab="tools">Инструменты</button>
     <button data-tab="mcp">MCP</button>
     <button data-tab="skills">Скиллы</button>
+    <button data-tab="memory">Память</button>
   </div>
 
   <section data-pane="general">
@@ -251,6 +252,15 @@
       <div class="row-btns"><button id="skCancel" type="button" class="ghost small">Отмена</button><button id="skSave" type="button" class="primary small">Сохранить скилл</button></div>
     </div>
     <p class="hint">Папка скиллов: <code id="skillsPath"></code></p>
+  </section>
+
+  <section data-pane="memory" hidden>
+    <label class="check"><input name="memory" type="checkbox"> Помнить важное обо мне в новых чатах</label>
+    <p class="hint">Модель сама отмечает, что пригодится надолго: имя, работу, проекты, предпочтения. В чате видно каждую новую запись, и её можно отменить. Пароли, ключи и номера карт не сохраняются.</p>
+    <form id="memAdd"><input id="memText" maxlength="300" placeholder="Например: отвечай мне коротко" autocomplete="off"><button class="small">Добавить</button></form>
+    <div id="memList"></div>
+    <button id="memClear" type="button" class="ghost small danger-text">Забыть всё</button>
+    <p class="hint">Память хранится только на этом компьютере. Если в чате выбрана модель по API, записи уходят её провайдеру вместе с вопросом.</p>
   </section>
 
   <div class="row end">
