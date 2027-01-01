@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor, update
+from . import agent, catalog, engine, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor, update
 from .config import (CHATS, MCP_FILE, MCP_SERVERS, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
                      save_settings, write_text)
 from .mcp_manager import manager
@@ -281,6 +281,25 @@ def catalog_seen():
 
 
 # ---------------------------------------------------------------- Ollama models
+@app.get("/api/ollama/engine")
+async def ollama_engine(arch: str = ""):
+    """Would a newer Ollama help to run a model of this format?"""
+    st = await setup.status()
+    return {**await engine.check(arch), "ollama": st["ollama"], "can_install": st["can_install"], "job": st["job"]}
+
+
+@app.post("/api/ollama/update")
+async def ollama_update():
+    if running:
+        raise HTTPException(409, "Дождитесь конца ответа")
+    if any(j.get("status") in ("queued", "pulling") for j in models_manager.jobs.values()):
+        raise HTTPException(409, "Дождитесь окончания загрузки модели")
+    if (await setup.status())["ollama"] == "remote":
+        raise HTTPException(400, "Обновите Ollama на том компьютере, где она работает")
+    setup.start(update=True)
+    return {"ok": True}
+
+
 @app.get("/api/ollama/models")
 async def ollama_models():
     s = load_settings()

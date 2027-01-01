@@ -155,7 +155,50 @@ const SUGGESTIONS = [
   { cls: "pink", icon: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 4.5 4"/></svg>', title: "Картинка", text: "Нарисуй уютную кофейню дождливым вечером, тёплый свет из окон" },
   { cls: "purple", icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>', title: "Скиллы", text: "Используя скилл web-research, сравни Ollama и LM Studio" },
 ];
-function addError(block, text) { const e = document.createElement("div"); e.className = "error"; e.textContent = text; block.append(e); }
+// errors that a newer Ollama may cure, also as they were written in older chats and by Ollama itself
+const OLD_OLLAMA = /unknown (?:model architecture|pre-tokenizer)|requires a newer version of Ollama|Установленная Ollama не знает формат/;
+const archIn = text => (text.match(/unknown model architecture: '([^']+)'/) || text.match(/не знает формат этой модели \(([^)?]+)\)/) || [])[1] || "";
+function addError(block, text) {
+  const e = document.createElement("div"); e.className = "error";
+  const old = OLD_OLLAMA.test(text), arch = archIn(text);
+  e.textContent = old && arch ? `Установленная Ollama не знает формат этой модели (${arch}).` : text;
+  block.append(e);
+  if (old) block.append(ollamaFix(arch));
+}
+// says what to do about a model the installed Ollama cannot run: update it, or pick another model
+function ollamaFix(arch, onDone) {
+  const box = document.createElement("div"); box.className = "ofix"; box.hidden = true;
+  const show = (text, buttons = [], bar = null) => {
+    box.innerHTML = `<span class="ofix-t">${escapeHtml(text)}</span>` + (bar != null ? `<span class="tor-bar"><i style="width:${bar}%"></i></span>` : "");
+    for (const [label, kind, fn] of buttons) {
+      const b = document.createElement("button"); b.type = "button"; b.className = kind + " small"; b.textContent = label; b.onclick = fn; box.append(b);
+    }
+    box.hidden = false;
+  };
+  const later = ["Позже", "ghost", () => box.remove()];
+  async function ask() {
+    let d; try { d = await api("/api/ollama/engine?arch=" + encodeURIComponent(arch)); } catch { return; }
+    if (d.job && d.job.status !== "error") return watch();
+    if (d.there === false) return show(`Эту модель пока не запускает ни одна версия Ollama, даже новейшая ${d.latest}. Выберите другую модель.`, [["Выбрать модель", "primary", openModelsTab], later]);
+    if (!d.newer && (d.here || d.latest)) return show(d.here ? "Ollama уже обновлена. Отправьте запрос ещё раз." : `У вас новейшая Ollama ${d.installed}, и эту модель она пока не запускает. Выберите другую модель.`, d.here ? [] : [["Выбрать модель", "primary", openModelsTab], later]);
+    if (d.ollama === "remote" || !d.can_install) return show("Обновите Ollama на том компьютере, где она работает", [later]);
+    show(d.latest ? `Нужна более новая Ollama: установлена ${d.installed}, доступна ${d.latest}.` : "Нужна более новая Ollama.", [["Обновить Ollama", "primary", start], later]);
+  }
+  async function start() {
+    try { await api("/api/ollama/update", { method: "POST" }); } catch (e) { return toast(String(e.message || e), "err"); }
+    show("Скачиваю Ollama…", [], 0); setTimeout(watch, 700);
+  }
+  async function watch() {
+    let j = { status: "starting" }; try { j = (await api("/api/setup")).job; } catch {}
+    if (j?.status === "error") return show(j.error, [["Повторить", "primary", start], later]);
+    if (!j) { show("Ollama обновлена. Отправьте запрос ещё раз."); loadModels(); return onDone?.(); }
+    const pct = j.total ? Math.floor(100 * j.completed / j.total) : 0;
+    show(j.status === "downloading" ? `Скачиваю Ollama: ${pct}%` : j.status === "installing" ? "Устанавливаю Ollama…" : "Запускаю Ollama…", [], j.status === "downloading" ? pct : null);
+    setTimeout(watch, 1000);
+  }
+  ask();
+  return box;
+}
 const emptyEl = () => {
   const d = document.createElement("div"); d.className = "empty"; d.id = "empty";
   d.innerHTML = `<h1>Чем помочь?</h1>
@@ -1196,17 +1239,21 @@ async function loadCatalog(force = false) {
   catch (e) { $("#catalogList").innerHTML = `<p class="err">${escapeHtml(e.message)}</p>`; return; }
   if (d.hw?.gpu) $("#catHint").textContent = `Подборка с Hugging Face: популярные за полгода, квантизация под ${d.hw.gpu} (${d.hw.vram_gb} ГБ).` +
     (d.fetched ? ` Обновлено ${new Date(d.fetched * 1000).toLocaleDateString()}.` : "");
+  const mac = d.hw?.unified;
+  $("#catMac").hidden = !mac;
+  if (mac) $("#catMac").textContent = `Память Mac общая: моделям доступно до ${d.hw.vram_gb} ГБ из ${d.hw.ram_gb} ГБ. Если память выглядит занятой, это нормально: macOS освободит её для модели. Закройте лишние программы, если ответы медленные.`;
   const jobs = {}; try { for (const p of (await api("/api/ollama/models")).pending || []) jobs[p.name] = p.job; } catch {}
   const rows = (d.items || []).map(x => {
     const p = prettyModel(x.pull), j = jobs[x.pull];
     const btn = x.installed ? '<span class="tag">установлена</span>'
+      : x.old_ollama ? `<button type="button" class="small" data-oldollama="${escapeHtml(x.arch)}">Нужна новая Ollama</button>`
       : j && ["queued", "pulling"].includes(j.status) ? `<span class="m-job pulling">${jobText(j)}</span>`
       : `<button type="button" class="small" data-pull="${escapeHtml(x.pull)}">Скачать · ${fmtSize(x.size)}</button>`;
     return `<div class="model-row cat-row">
       <div class="m-main"><div class="mm-name">${escapeHtml(p.title)}${x.new && !x.installed ? '<span class="tag new">новая</span>' : ""}</div>
         <div class="mm-desc">${escapeHtml(x.summary)}</div>
         <div class="mm-tags">${modelTags(x.tags)}</div>
-        <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
+        <div class="m-meta">${escapeHtml(p.sub.join(" · "))} · ${escapeHtml(mac && x.fit === "gpu" ? "поместится в память" : FIT[x.fit] || "")} · ${x.created} · ↓${(x.downloads / 1000).toFixed(0)}k</div></div>
       ${btn}</div>`;
   }).join("");
   $("#catalogList").innerHTML = rows ? (d.error ? `<p class="err">Не удалось обновить: ${escapeHtml(d.error)}</p>` : "") + rows
@@ -1216,6 +1263,8 @@ async function loadCatalog(force = false) {
 }
 $("#catRefresh").onclick = () => loadCatalog(true);
 $("#catalogList").onclick = async e => {
+  const o = e.target.closest("[data-oldollama]");
+  if (o) { o.disabled = true; return o.closest(".model-row").after(ollamaFix(o.dataset.oldollama, () => setTimeout(loadCatalog, 1500))); }
   const b = e.target.closest("[data-pull]"); if (!b) return;
   await api("/api/ollama/pull", { method: "POST", body: JSON.stringify({ name: b.dataset.pull }) });
   toast("Скачиваю — это может занять время"); b.outerHTML = '<span class="m-job pulling">в очереди</span>';
@@ -1335,7 +1384,7 @@ async function checkSetup() {
   const j = s.job, busy = j && j.status !== "error", up = s.ollama === "running";
   const pct = j?.total ? Math.floor(100 * j.completed / j.total) : 0;
   if (up && !setupPick) {
-    try { const c = await api("/api/catalog"); setupPick = (c.items || []).find(x => x.fit === "gpu") || (c.items || [])[0] || null; } catch {}
+    try { const c = await api("/api/catalog"); setupPick = (c.items || []).find(x => x.fit === "gpu" && !x.old_ollama) || (c.items || []).find(x => !x.old_ollama) || null; } catch {}
   }
   let job = null;
   if (up) try { job = ((await api("/api/ollama/models")).pending || [])[0]; } catch {}
@@ -1407,14 +1456,19 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   // binary GB with one decimal, the same numbers Task Manager shows (14,8 of 15,9 GB)
   const fmt = new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const box = $("#sysmon"), gb = b => fmt.format(Math.round(b / 2 ** 30 * 10) / 10);
-  function put(k, used, total, tip) {
+  function pct(k, v, tip) {
+    const el = box.querySelector(`[data-k="${k}"]`);
+    el.hidden = v == null;
+    if (v != null) { el.querySelector(".sm-v").textContent = v + "%"; el.title = tip; }
+  }
+  function put(k, used, total, tip, level) {
     const el = box.querySelector(`[data-k="${k}"]`);
     if (!total) { el.hidden = true; return; }
     const pct = used / total * 100;
     el.hidden = false;
     el.querySelector("i").style.width = pct.toFixed(1) + "%";
     el.querySelector(".sm-v").textContent = `${gb(used)}/${gb(total)} ГБ`;
-    el.classList.toggle("warn", pct >= 80 && pct < 93); el.classList.toggle("full", pct >= 93);
+    el.classList.toggle("warn", level ? level === 2 : pct >= 80 && pct < 93); el.classList.toggle("full", level ? level > 2 : pct >= 93);
     el.title = tip;
   }
   async function tick() {
@@ -1425,7 +1479,13 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
           ? `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, в видеопамяти ${gb(m.vram)} ГБ — часть в RAM, медленнее`
           : `${prettyModel(m.name).title}: ${gb(m.size)} ГБ, целиком в видеопамяти`).join("\n");
         const tail = loaded ? "\n\nЗагружено:\n" + loaded : "\n\nМодели сейчас не загружены";
-        if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + tail);
+        const mac = d.apple;
+        document.body.classList.toggle("apple", !!mac);
+        const shared = mac ? `\nМоделям доступно до ${gb(mac.for_models)} ГБ. Память общая с видеоядром, занятую macOS освобождает сама` : "";
+        if (d.ram) put("ram", d.ram.used, d.ram.total, `Оперативная память: ${gb(d.ram.used)} из ${gb(d.ram.total)} ГБ` + shared + tail, mac?.pressure);
+        pct("cpu", d.cpu, `Загрузка процессора: ${d.cpu}%`);
+        const load = mac ? mac.load : d.gpu?.util;
+        pct("load", load, `Загрузка видеоядра: ${load}%`);
         const ov = (d.models || []).reduce((a, m) => a + (m.vram || 0), 0);
         const split = ov ? `\nOllama: ${gb(ov)} ГБ\nДругие программы и Windows: ${gb(Math.max(0, d.gpu?.used - ov))} ГБ` : "";
         if (d.gpu) put("gpu", d.gpu.used, d.gpu.total, `${d.gpu.name}\nВидеопамять: ${gb(d.gpu.used)} из ${gb(d.gpu.total)} ГБ · загрузка GPU ${d.gpu.util}%` + split + tail);
