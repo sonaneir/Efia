@@ -375,7 +375,12 @@ def run(c, url, p, data):
     check("Mac: the context never gets too small", mm.ctx_that_fits(32768, 5 * gb, 147456, 5.33 * gb) == mm.MIN_CTX)
     check("Mac: a big one keeps the context from the settings", mm.ctx_that_fits(32768, 5 * gb, 147456, 48 * gb) == 32768)
     from app.chat import agent as ag
-    check("the beginning of a request is the same every minute", time.strftime("%H:%M") not in ag.system_prompt({**c.get("/api/settings").json()}))
+    now, conf, starts = time.strftime, c.get("/api/settings").json(), []
+    for h, m in ((10, 0), (10, 30), (10, 59), (11, 0)):
+        time.strftime = lambda f, h=h, m=m: now(f, (2027, 1, 1, h, m, 0, 4, 1, 0))
+        try: starts.append(ag.system_prompt(dict(conf)))
+        finally: time.strftime = now
+    check("the beginning of a request is the same every minute", starts[0] == starts[1] == starts[2] != starts[3])
     from app.chat import builtin_tools, search
     got = search.parse_exa("Title: One\nURL: https://a.example/1\nPublished: 2026-10-28T08:44:08.000Z\nAuthor: N/A\nHighlights:\n# Big\n\ntext\n\n---\n\n"
                            "Title: Two\nURL: https://a.example/2\nPublished: N/A\nAuthor: N/A\nHighlights:\nmore")
