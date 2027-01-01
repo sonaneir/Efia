@@ -1,6 +1,6 @@
 # One-line installer for Windows:
 #   irm https://raw.githubusercontent.com/sonaneir/Efia/main/install.ps1 | iex
-# Puts Efia into your home folder (another place: $env:EFIA_DIR) and runs install_shortcuts.ps1.
+# Puts Efia into your home folder (another place: $env:EFIA_DIR) and runs install\windows.ps1.
 & {
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"  # the progress bar makes Windows PowerShell download many times slower
@@ -26,7 +26,7 @@
         Move-Item (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName $dir
         Remove-Item "$tmp\efia.zip"
     }
-    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir "install_shortcuts.ps1")
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir "install\windows.ps1")
     if ($LASTEXITCODE) { Write-Host "Setup did not finish, see the message above."; return }
     Write-Host "Done. Open Efia from the Start menu."
 }

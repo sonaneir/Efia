@@ -8,7 +8,7 @@ import time
 import httpx
 
 from . import model_traits
-from .config import DATA, load_settings, write_text
+from ..config import DATA, load_settings, write_text
 
 _caps: dict[str, list] = {}  # digest -> Ollama capabilities (asking /api/show doesn't load the model)
 
@@ -75,7 +75,7 @@ async def list_models(s=None):
         caps = {m["name"]: await _capabilities(c, _base(s), m["name"], m.get("digest", m["name"])) for m in models}
     if models and not s.get("model"):
         # no default chosen yet: make the first model the default, so it's always protected
-        from .config import save_settings
+        from ..config import save_settings
         s.update(save_settings({"model": models[0]["name"]}))
     u = _load_usage()
     seen = u.setdefault("last_used", {})

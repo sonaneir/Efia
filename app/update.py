@@ -39,7 +39,7 @@ def info():
 
 async def check(s):
     """Asks GitHub for the newest version number. Goes through the proxy or Tor when they are on."""
-    from .builtin_tools import tor_wait, web_client
+    from .chat.builtin_tools import tor_wait, web_client
     if await tor_wait(s):
         raise RuntimeError("Не удалось проверить обновления: нет связи")
     try:
@@ -134,7 +134,7 @@ def _restore(backup):
 
 async def install(s, data: Path):
     """Downloads and applies the new version, then closes Efia; finish() opens it again."""
-    from .builtin_tools import proxy_of, tor_wait, web_client
+    from .chat.builtin_tools import proxy_of, tor_wait, web_client
     if state["status"]:
         return
     state.update(status="downloading", error="")

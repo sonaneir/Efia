@@ -21,8 +21,9 @@ from pathlib import Path
 
 import httpx
 
-from . import catalog, sysmon
-from .config import DATA
+from ..models import catalog
+from ..system import sysmon
+from ..config import DATA
 
 DIR = Path(os.environ.get("ORIN_MEDIA") or DATA / "media")  # ORIN_MEDIA: share the big files with a test copy
 OUT = DATA / "generated"

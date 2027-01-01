@@ -22,6 +22,7 @@ import httpx
 from check import port
 
 ROOT = Path(__file__).resolve().parent.parent
+OLD = Path(os.environ.get("EFIA_OLD") or ROOT)  # an unpacked earlier release: checks that it updates to this one
 failed = []
 
 
@@ -36,12 +37,15 @@ def git(d, *a):
                           capture_output=True, text=True).stdout.strip()
 
 
-def copy(to, version):
-    names = git(ROOT, "ls-files", "-co", "--exclude-standard").splitlines()
+def copy(to, version, src=ROOT):
+    if (src / ".git").exists():
+        names = git(src, "ls-files", "-co", "--exclude-standard").splitlines()
+    else:
+        names = [p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()]
     for n in names:
-        if not n.startswith("docs/"):
+        if not n.startswith("docs/") and (src / n).exists():
             (to / n).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / n, to / n)
+            shutil.copy2(src / n, to / n)
     (to / "VERSION").write_text(version)
 
 
@@ -62,13 +66,14 @@ class Quiet(SimpleHTTPRequestHandler):
 def scenario(tmp, kind, web):
     d, p = tmp / kind, port()
     d.mkdir()
-    copy(d, "1.0.9")
+    copy(d, "1.0.9", OLD)
     (d / "app/old_note.txt").write_text("old")
     if kind == "git":
         git(d, "init", "-q", "-b", "main")
         git(d, "add", "-A")
         git(d, "commit", "-qm", "old")
         git(tmp, "clone", "-q", str(d), "remote")
+        git(tmp / "remote", "rm", "-rq", ".")  # files that were moved or removed since the old version
         copy(tmp / "remote", "9.9.9")
         (tmp / "remote/app/new_file.txt").write_text("new")
         git(tmp / "remote", "add", "-A")

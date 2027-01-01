@@ -16,7 +16,7 @@ import re
 import sys
 from contextlib import AsyncExitStack
 
-from .config import MCP_SERVERS, ROOT, load_mcp_config, save_mcp_config, write_text
+from ..config import MCP_SERVERS, ROOT, load_mcp_config, save_mcp_config, write_text
 
 
 def _err(e: BaseException) -> str:

@@ -1,7 +1,7 @@
 """Chat titles by meaning, like in Claude: "Розовые наушники Logitech", not the first message cut in half."""
 import re
 
-from . import providers
+from ..models import providers
 
 RETITLE_AT = 4  # the talk may have moved on: name it once more after this many user messages
 PROMPT = ("Write a short title for this conversation: 2-5 words, the topic itself, not a retelling of the question. "

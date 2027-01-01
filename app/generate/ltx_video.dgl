@@ -1,6 +1,6 @@
 # version: 0.0.0
 # LTX-2.5 distilled: video with sound in two passes. From stable-diffusion.cpp (MIT),
-# dgl-templates/ltx2/ltx-2-5-distilled-2-stage.dgl. The "var" block with paths and the prompt is written by app/media.py.
+# dgl-templates/ltx2/ltx-2-5-distilled-2-stage.dgl. The "var" block with paths and the prompt is written by app/generate/media.py.
 
 fn frame_spec(path, strength, index) {
     return {path = path, strength = strength, index = index}

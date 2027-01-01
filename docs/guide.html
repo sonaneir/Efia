@@ -21,17 +21,17 @@
 <h3>Windows 10 and 11</h3>
 <pre>git clone https://github.com/sonaneir/Efia.git
 cd Efia
-powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1</pre>
+powershell -ExecutionPolicy Bypass -File .\install\windows.ps1</pre>
 <p>If Python or WebView2 is missing, the installer offers to install it. Efia appears in the Start menu and on the desktop. To keep it on the taskbar, right-click the icon of the running app and choose <b>Pin to taskbar</b>.</p>
 <h3>macOS</h3>
 <pre>git clone https://github.com/sonaneir/Efia.git
 cd Efia
-./install_mac.sh</pre>
+./install/mac.sh</pre>
 <p>Efia appears in Launchpad. To keep it in the Dock, right-click its icon, then <b>Options → Keep in Dock</b>.</p>
 <h3>Linux</h3>
 <pre>git clone https://github.com/sonaneir/Efia.git
 cd Efia
-./install_linux.sh</pre>
+./install/linux.sh</pre>
 <p>Efia appears in the applications menu. The installer checks the system libraries the window needs and asks before installing any. Without them Efia opens in your browser. Python 3.11 or newer is needed: Ubuntu 24.04, Debian 12, Fedora 37 and later have it.</p>
 <h3>Remove</h3>
 <p>Delete the <code>Efia</code> folder: your chats and settings in <code>data/</code> go with it. Then delete the shortcut: in the Start menu on Windows, <code>~/Applications/Efia.app</code> on a Mac, <code>~/.local/share/applications/efia.desktop</code> on Linux. Ollama and its models are separate and stay.</p>
@@ -178,7 +178,7 @@ def door_code(room: str) -&gt; str:
 <h3>“The model ran out of memory”</h3><p>Another program holds it. Close it or choose a smaller model.</p>
 <h3>Search finds nothing through Tor</h3><p>Some search engines limit Tor. Try again, or set your own SearXNG.</p>
 <h3>The window does not open</h3><p>Open Efia in the browser: <code>.\run.bat --browser</code> on Windows, <code>./run.sh --browser</code> on macOS and Linux. Errors are in <code>data/localmind.log</code>.</p>
-<h3>On Linux the icon or window is missing</h3><p>Run <code>./install_linux.sh</code> again: it lists missing system libraries.</p>
+<h3>On Linux the icon or window is missing</h3><p>Run <code>./install/linux.sh</code> again: it lists missing system libraries.</p>
 <h3>Something else</h3><p><a href="https://github.com/sonaneir/Efia/issues/new/choose">Open an issue</a> and attach the end of the log. It may contain names of your files, so look through it first.</p></section>
 <p id="none" hidden>Nothing found. Try another word.</p>
 </article>

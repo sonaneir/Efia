@@ -1,11 +1,11 @@
-"""macOS: the icon inside Efia.app. Made by install_mac.sh, and renewed after an update when the picture has changed."""
+"""macOS: the icon inside Efia.app. Made by install/mac.sh, and renewed after an update when the picture has changed."""
 import hashlib
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-PICTURE = Path(__file__).resolve().parent.parent / "static" / "icon-mac.png"
+PICTURE = Path(__file__).resolve().parent.parent.parent / "static" / "icon-mac.png"
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 

@@ -1,7 +1,7 @@
 # Creates "Efia" shortcuts in the Start menu and on the desktop.
 # Run again after moving the folder. Then: right-click the shortcut -> "Pin to taskbar".
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
+$root = Split-Path $PSScriptRoot
 # the Python environment lives next to the app (.venv), so it moves and gets deleted together with it
 $venv = Join-Path $root ".venv"
 $pyw = Join-Path $venv "Scripts\pythonw.exe"
@@ -45,7 +45,7 @@ Write-Host "Checking dependencies ..."
 if ($LASTEXITCODE) { Write-Host "Could not install the dependencies (no internet?)."; exit 1 }
 
 # Efia's own exe: under pythonw.exe Task Manager and docks would show "Python"
-$exe = & (Join-Path $venv "Scripts\python.exe") (Join-Path $root "app\winexe.py")
+$exe = & (Join-Path $venv "Scripts\python.exe") (Join-Path $root "app\system\winexe.py")
 if ($LASTEXITCODE -or -not $exe) { $exe = $pyw }
 
 # the window is drawn by WebView2: part of Windows 11, may be missing on Windows 10

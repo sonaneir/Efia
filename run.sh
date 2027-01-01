@@ -3,7 +3,7 @@
 root="$(cd "$(dirname "$0")" && pwd)"
 export PATH="$HOME/.local/bin:$PATH"  # MCP servers: npx, uvx
 if [ ! -x "$root/.venv/bin/python" ]; then
-  if [ "$(uname)" = Darwin ]; then "$root/install_mac.sh" || exit 1; else "$root/install_linux.sh" || exit 1; fi
+  if [ "$(uname)" = Darwin ]; then "$root/install/mac.sh" || exit 1; else "$root/install/linux.sh" || exit 1; fi
 fi
 cd "$root" && mkdir -p data
 [ -t 1 ] || exec >> data/localmind.log 2>&1

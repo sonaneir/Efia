@@ -7,9 +7,9 @@ Efia is a desktop chat for local AI models. The person asked you to install it o
    `git clone https://github.com/sonaneir/Efia.git`
    Without Git, download and unpack https://codeload.github.com/sonaneir/Efia/zip/refs/heads/main instead and name the folder `Efia`. If the folder is already there, run `git pull` in it and never delete its `data/` folder: the person's chats are in it.
 3. In that folder run the setup, without administrator rights:
-   - Windows: `powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1`
-   - macOS: `bash ./install_mac.sh`
-   - Linux: `bash ./install_linux.sh`. If it lists missing system libraries, show the person the command for them: it needs their password.
+   - Windows: `powershell -ExecutionPolicy Bypass -File .\install\windows.ps1`
+   - macOS: `bash ./install/mac.sh`
+   - Linux: `bash ./install/linux.sh`. If it lists missing system libraries, show the person the command for them: it needs their password.
 4. If a step fails, read the error and `README.md` in that folder, fix the cause and try again. Do not change anything else on the computer.
 5. Open Efia. Windows: `run.bat` in that folder. macOS: `open ~/Applications/Efia.app`. Linux: `./run.sh` in that folder or the applications menu.
 6. Tell the person briefly where Efia is installed and how to open it, and what is left inside the app: the first screen helps to install Ollama if it is missing, and Settings → Models has the models that fit this computer.

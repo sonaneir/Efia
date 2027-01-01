@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
-from .config import SKILLS
+from ..config import SKILLS
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
@@ -27,8 +27,8 @@ def proxy_of(s):
     p = (s.get("proxy") or "").strip()
     if not p:
         return None
-    if p.lower() == "tor":  # built-in Tor (app/tor.py)
-        from . import tor
+    if p.lower() == "tor":  # built-in Tor (app/system/tor.py)
+        from ..system import tor
         return tor.fresh_url()
     if "://" not in p:
         p = "http://" + p
@@ -39,7 +39,7 @@ async def tor_wait(s, timeout=90):
     """With built-in Tor: start it if needed and wait until it is connected. Returns an error text or ''."""
     if (s.get("proxy") or "").strip().lower() != "tor":
         return ""
-    from . import tor
+    from ..system import tor
     tor.start()
     end = asyncio.get_running_loop().time() + timeout
     while not tor.ready():

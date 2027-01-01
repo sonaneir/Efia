@@ -1,7 +1,7 @@
 """Windows: makes .venv\\Efia\\Efia.exe, a copy of pythonw.exe with Efia's name and icon.
 
 Task Manager, docks and the volume mixer take a program's name from its exe file, so under pythonw.exe Efia was "Python".
-Run by install_shortcuts.ps1:  python app\\winexe.py   (prints the path of the exe)"""
+Run by install/windows.ps1:  python app\\system\\winexe.py   (prints the path of the exe)"""
 import ctypes
 import shutil
 import struct
@@ -10,7 +10,7 @@ import sys
 from ctypes import wintypes as w
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 RT_ICON, RT_GROUP_ICON, RT_VERSION = 3, 14, 16
 
 

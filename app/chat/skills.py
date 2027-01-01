@@ -13,7 +13,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from .config import SKILLS, load_settings, save_settings, write_text
+from ..config import SKILLS, load_settings, save_settings, write_text
 
 
 _FRONT = re.compile(r"^\ufeff?---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)(.*)$", re.S)

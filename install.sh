@@ -25,8 +25,8 @@ main() {
   fi
 
   case "$(uname)" in
-    Darwin) script=install_mac.sh ;;
-    Linux) script=install_linux.sh ;;
+    Darwin) script=install/mac.sh ;;
+    Linux) script=install/linux.sh ;;
     *) echo "This script is for macOS and Linux. On Windows use install.ps1."; exit 1 ;;
   esac
   # with "curl | bash" the input is this script, so questions are asked through the terminal itself

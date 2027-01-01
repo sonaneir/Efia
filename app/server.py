@@ -11,10 +11,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agent, catalog, engine, media, mcp_manager, media_tools, models_manager, providers, setup, skills, sysmon, titles, tor, update
+from . import update
+from .chat import agent, mcp_manager, skills, titles
+from .generate import media, media_tools
+from .models import catalog, engine, models_manager, providers
+from .system import setup, sysmon, tor
 from .config import (CHATS, MCP_FILE, MCP_SERVERS, ROOT, SKILLS, load_mcp_config, load_settings, save_mcp_config,
                      save_settings, write_text)
-from .mcp_manager import manager
+from .chat.mcp_manager import manager
 
 STATIC = ROOT / "static"
 running: dict[str, asyncio.Event] = {}
@@ -210,7 +214,7 @@ async def models():
     else:
         out += [{"id": m["name"], "source": "local", "summary": m["summary"], "tags": m["tags"],
                  "params": m["params"], "size": m["size"], "vision": m["vision"], "same_as": m.get("same_as")} for m in local]
-    from .model_traits import describe
+    from .models.model_traits import describe
     for p, found in api:
         if isinstance(found, Exception):
             errors.append(f"{p['name']}: {type(found).__name__}: {found}")
@@ -238,9 +242,9 @@ async def providers_check(req: Request):
 @app.post("/api/proxy/check")
 async def proxy_check(req: Request):
     """Which IP do websites see? Asks check.torproject.org through the proxy typed in the field."""
-    from .builtin_tools import web_client
+    from .chat.builtin_tools import web_client
     b = await req.json()
-    from .builtin_tools import tor_wait
+    from .chat.builtin_tools import tor_wait
     s = {**load_settings(), "proxy": b.get("proxy", "")}
     if err := await tor_wait(s, 120):
         return {"ok": False, "error": err, "raw": True}
