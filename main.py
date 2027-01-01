@@ -300,6 +300,21 @@ def _drag_resize(edge, x=None, y=None):
         time.sleep(1 / 120)
 
 
+def _wake_page():
+    """After a minimized window comes back, WebView2 often shows nothing but the background until the size changes.
+    So change it by one pixel and back; twice, because on a busy computer the first time may come too early."""
+    import ctypes
+    u, h = ctypes.windll.user32, _STATE["hwnd"]
+    for delay in (0.03, 0.3):
+        time.sleep(delay)
+        if not h or u.IsIconic(h):
+            return
+        left, top, right, bottom = _rect(h)
+        for extra in (1, 0):  # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+            u.SetWindowPos(h, None, 0, 0, right - left, bottom - top + extra, 0x0002 | 0x0004 | 0x0010)
+            time.sleep(0.03)
+
+
 def style_window(title):
     """Windows: our icon on the window/taskbar and rounded Win11 corners."""
     if sys.platform != "win32":
@@ -509,6 +524,8 @@ def main():
                 linuxdesk.on_second_start.append(lambda: (win.restore(), win.show()))
             win.events.loaded += on_loaded
             win.events.closing += _save_geometry
+            if sys.platform == "win32":
+                win.events.restored += lambda: threading.Thread(target=_wake_page, daemon=True).start()
             if mac:
                 def stop_server():
                     # Cmd+Q ends the process right after this event, without returning from webview.start():
