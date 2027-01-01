@@ -475,6 +475,7 @@ async function send(content, regenerate = false, opts = {}) {
           case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
           case "usage": renderCtx(ev); break;
         }
+        live.last();  // after the new step is on the page, not before
       }
     }
   } catch (err) {
@@ -526,10 +527,10 @@ function liveStatus(block) {
       } else if (ev.type === "tool_end") { phase = "thinking"; detail = ""; }
       else if (ev.type === "assistant_start" && phase !== "loading") { phase = "thinking"; detail = ""; }
       else if (ev.type === "text") { phase = "writing"; detail = ""; }
-      // keep it under the latest content; moving a node restarts its CSS animations, so only when needed
-      if (block.lastElementChild !== el) { block.append(el); syncAnim(el); }
       if (ev.type !== "text") paint();
     },
+    // keep it under the latest content; moving a node restarts its CSS animations, so only when needed
+    last() { if (block.lastElementChild !== el) { block.append(el); syncAnim(el); } },
     elapsed: () => (performance.now() - t0) / 1000,
     stop() { clearInterval(timer); el.remove(); },
   };
@@ -848,10 +849,10 @@ function paintAnon() {
   const b = $("#anon"); if (!b) return;
   const isTor = settings.proxy.trim().toLowerCase() === "tor", ok = anon.state === "ready", bad = anon.state === "error";
   b.classList.toggle("ok", ok); b.classList.toggle("bad", bad);
-  const text = ok ? (isTor ? "Через Tor" : "Через прокси") : bad ? (isTor ? "Tor не работает" : "Прокси не отвечает")
-    : !isTor ? "Проверяю прокси…" : anon.state === "downloading" ? `Скачиваю Tor… ${anon.progress || 0}%` : `Подключаюсь к Tor… ${anon.progress || 0}%`;
+  const text = ok ? (isTor ? "Tor" : "Прокси") : bad ? (isTor ? "Tor не работает" : "Прокси не отвечает")
+    : !isTor ? "Проверяю прокси…" : `Tor ${anon.progress || 0}%`;
   const el = b.querySelector("span"); if (b.dataset.t !== text) { b.dataset.t = text; el.textContent = text; }
-  b.title = ok ? "Сайты видят чужой адрес, а не ваш" : "Запросы в интернет не отправляются: напрямую Efia их не пустит" + (bad ? "\nНажмите, чтобы узнать причину" : "");
+  b.title = ok ? (isTor ? "Через Tor" : "Через прокси") + "\nСайты видят чужой адрес, а не ваш" : "Запросы в интернет не отправляются: напрямую Efia их не пустит" + (bad ? "\nНажмите, чтобы узнать причину" : "");
 }
 async function pollAnon() {
   clearTimeout(anonTimer);

@@ -27,13 +27,13 @@ It is for people who want a private assistant, want to use the hardware they alr
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>Searches the web</b><br><sub>Finds, opens and reads pages by itself, and shows where the answer came from.</sub></td>
+    <td width="33%" valign="top"><b>Searches the web</b><br><sub>Looks up anything that could have changed, opens the pages and shows where the answer came from.</sub></td>
     <td width="33%" valign="top"><b>Sees</b><br><sub>Pictures and video as input, with a model that can see.</sub></td>
     <td width="33%" valign="top"><b>Draws, films, speaks</b><br><sub>Pictures, video with sound, speech and dialogues, all computed on your machine.</sub></td>
   </tr>
   <tr>
     <td width="33%" valign="top"><b>Skills and MCP</b><br><sub>The same formats as in Claude. Create your own in the app.</sub></td>
-    <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search engines and websites. If Tor is down, nothing gets out.</sub></td>
+    <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, searches stop.</sub></td>
     <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
   </tr>
 </table>
@@ -169,7 +169,7 @@ Ask “draw…”, “make a video…”, “read this aloud”, “voice a dial
 
 - The list shows whether a model is local or an API model, what it suits and what it can do.
 - Once a day Efia looks for popular uncensored models on Hugging Face and picks a size for your hardware.
-- Installed models update themselves. Those that Efia downloaded and that stay unused for 30 days are deleted, except the default one; models you installed yourself are never touched. The period can be changed and deletion can be turned off.
+- Installed models update themselves. Those that Efia downloaded and that stay unused for 30 days are deleted, except the default one; models you installed yourself are never touched. The period can be changed and deletion can be turned off. Any model can be deleted by hand in **Settings → Models**.
 - Memory is freed when you switch to a chat with another model or close the app.
 - Besides Ollama you can connect several other providers at once in **Settings → Connection**. Local programs (LM Studio, llama.cpp, vLLM, Jan, KoboldCpp) are found automatically while they run. Online services (OpenRouter, OpenAI, Google Gemini, Mistral, DeepSeek, Groq, xAI) need your key and receive the conversation.
 
@@ -227,21 +227,21 @@ This is what goes to the internet:
 
 | What | Who sees it | Can your IP be hidden |
 |---|---|---|
-| Web search, opening pages, the recommended models list | search engine, websites, Hugging Face | yes, with Tor or a proxy |
+| Web search, opening pages, the recommended models list | [Exa](https://exa.ai) or [Parallel](https://parallel.ai) (if neither answers, DuckDuckGo or Bing), websites, Hugging Face | yes, with Tor or a proxy |
 | Downloading and updating models | Ollama, Hugging Face | no, Ollama does this |
 | Downloading Ollama and the picture, video and sound models | GitHub, Hugging Face, ollama.com | no |
 | Checking for a new version of Efia once a day (can be turned off), updating it | GitHub | yes, with Tor or a proxy |
 | API models, if connected | their owner, including the message text | no |
 | MCP servers, if connected | depends on the server | no |
 
-**Tor is built in.** Turn it on in **Settings → Connection**; nothing else has to be installed. If your provider blocks it, Efia tries bridges. While Tor is not connected, search returns an error instead of using your address. Tor hides your IP but not the content of a query: a name or address in the search text still gives you away.
+**Tor is built in.** Turn it on in **Settings → Tools**; nothing else has to be installed. If your provider blocks it, Efia tries bridges. The shield under the message box shows whether it works right now, and a click on it tells the reason if not. While Tor is not connected, search returns an error instead of using your address. Tor hides your IP but not the content of a query: a name or address in the search text still gives you away.
 
 ## Troubleshooting
 
 - **No models in the list.** Start Ollama with the button on the first screen and download a model in **Settings → Models**.
 - **A new model does not start.** It may need a newer Ollama: Efia checks this and offers an update button, or says that no version supports the model yet.
 - **Answers are very slow.** The model does not fit into video memory. Pick one marked as fitting your graphics card.
-- **Search finds nothing through Tor.** Some search engines limit Tor addresses. Try again or set your own SearXNG in the settings.
+- **Search finds nothing through Tor.** The search services limit free use. Try again a little later or set your own SearXNG in the settings.
 - **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `./run.sh --browser` on macOS and Linux. Errors are written to `data/localmind.log`.
 
 Something else? [Open an issue](https://github.com/sonaneir/Efia/issues/new/choose).
