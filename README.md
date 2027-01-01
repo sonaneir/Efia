@@ -33,7 +33,7 @@ It is for people who want a private assistant, want to use the hardware they alr
   </tr>
   <tr>
     <td width="33%" valign="top"><b>Skills and MCP</b><br><sub>The same formats as in Claude. Create your own in the app.</sub></td>
-    <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, searches stop.</sub></td>
+    <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, Efia asks before searching without it.</sub></td>
     <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
   </tr>
 </table>
@@ -234,7 +234,7 @@ This is what goes to the internet:
 | API models, if connected | their owner, including the message text | no |
 | MCP servers, if connected | depends on the server | no |
 
-**Tor is built in.** Turn it on in **Settings → Tools**; nothing else has to be installed. If your provider blocks it, Efia tries bridges. The shield under the message box shows whether it works right now, and a click on it tells the reason if not. While Tor is not connected, search returns an error instead of using your address. Tor hides your IP but not the content of a query: a name or address in the search text still gives you away.
+**Tor is built in.** Turn it on in **Settings → Tools**; nothing else has to be installed. If your provider blocks it, Efia tries bridges, and if torproject.org does not open, it takes the same files from GitHub. The shield under the message box shows whether it works right now, and a click on it tells the reason if not. While Tor is not connected, the chat asks whether to wait or to search without it this once; by itself Efia never uses your address. Tor hides your IP but not the content of a query: a name or address in the search text still gives you away.
 
 ## Troubleshooting
 

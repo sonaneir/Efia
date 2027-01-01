@@ -2,6 +2,7 @@
 import threading
 
 _keep = []  # observers live as long as the window
+zones = {"bars": [], "busy": []}  # [x, y, width, height] on the page: what moves the window, and the buttons inside it
 
 
 def unite(win):
@@ -38,19 +39,17 @@ def unite(win):
     for name, do in ((AppKit.NSWindowWillEnterFullScreenNotification, enter), (AppKit.NSWindowDidExitFullScreenNotification, leave)):
         _keep.append(center.addObserverForName_object_queue_usingBlock_(name, w, None, do))
 
+    def at(name, e):
+        p = e.locationInWindow()
+        x, y = p.x, w.frame().size.height - p.y
+        return any(l <= x < l + wide and t <= y < t + tall for l, t, wide, tall in zones[name])
 
-def drag(win):
-    """Moves the window with the mouse button that is down now."""
-    import AppKit
-    from PyObjCTools import AppHelper
-
-    def go():
-        e = AppKit.NSApp.currentEvent()
-        if e is not None and e.type() in (AppKit.NSEventTypeLeftMouseDown, AppKit.NSEventTypeLeftMouseDragged):
-            win.native.performWindowDragWithEvent_(e)
-    AppHelper.callAfter(go)
-
-
-def zoom(win):
-    from PyObjCTools import AppHelper
-    AppHelper.callAfter(win.native.performZoom_, None)
+    def mouse(e):  # right here, while the press is being handled: asked by the page a moment later, a trackpad has sent other events
+        if e.window() != w or w.styleMask() & AppKit.NSWindowStyleMaskFullScreen or not at("bars", e) or at("busy", e):
+            return e
+        if e.clickCount() == 2:
+            w.performZoom_(None)
+            return None
+        w.performWindowDragWithEvent_(e)
+        return e
+    _keep.append(AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(AppKit.NSEventMaskLeftMouseDown, mouse))

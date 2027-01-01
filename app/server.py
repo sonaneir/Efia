@@ -664,6 +664,15 @@ async def _loaded(s):
         return True
 
 
+@app.post("/api/chats/{cid}/without-tor")
+def without_tor(cid: str):
+    """The button in the chat while Tor is not connected: this one answer goes online directly."""
+    if cid not in running:
+        raise HTTPException(409, "no answer is being written")
+    agent.without_tor.add(cid)
+    return {"ok": True}
+
+
 @app.post("/api/chats/{cid}/send")
 async def send(cid: str, req: Request):
     global title_task
@@ -756,6 +765,7 @@ async def send(cid: str, req: Request):
             chat.pop("_tps", None)
             _save_answer(chat)
             running.pop(cid, None)
+            agent.without_tor.discard(cid)
             pending = not direct and any(m.get("content") or m.get("tool_calls") for m in answers) and titles.due(chat)
             if pending:
                 global title_task

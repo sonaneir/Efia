@@ -363,6 +363,31 @@ function addToolCard(block, name, args) {
     <div class="label">Результат</div><pre class="result">…</pre>`;
   const g = stepsEl(block, streaming); g.querySelector(".steps-body").append(d); updateSteps(g); return d;
 }
+// Tor is not connected and the model wants to go online: the person decides, nothing goes directly by itself
+function askTor(block, ev, card) {
+  if (ev.state === "over") { card?.remove(); return null; }
+  if (!card) {
+    card = document.createElement("div"); card.className = "ask-tor";
+    card.innerHTML = `<b></b><p></p><div><button type="button" class="small" data-t="direct">Искать без Tor</button><button type="button" class="small" data-t="wait"></button></div><small>Без Tor сайты увидят ваш адрес. Это только для этого ответа.</small>`;
+    const id = currentId;
+    card.onclick = async e => {
+      const t = e.target.dataset.t; if (!t) return;
+      if (t === "direct") { card.querySelectorAll("button").forEach(b => b.disabled = true); return api(`/api/chats/${id}/without-tor`, { method: "POST" }).catch(() => {}); }
+      if (card.dataset.state === "error") { card.dataset.state = ""; await api("/api/tor", { method: "POST" }); anon = { state: "starting" }; pollAnon(); }
+      else card.classList.add("waiting");  // the line below shows how far it is
+    };
+    block.append(card);
+  }
+  const bad = ev.state === "error";
+  if (bad) card.classList.remove("waiting");
+  if (card.dataset.state !== ev.state) {
+    card.dataset.state = ev.state;
+    card.querySelector("b").textContent = bad ? "Tor не работает" : "Tor ещё не готов";
+    card.querySelector("p").textContent = bad ? "Поиск остановлен." : "Поиск начнётся сам, когда Tor подключится.";
+    card.querySelector("[data-t=wait]").textContent = bad ? "Повторить" : "Подождать Tor";
+  }
+  return card;
+}
 function finishToolCard(card, result) {
   card.classList.remove("running");
   if (/^(Error|Refused|Tool .* is not available|Ошибка|ОШИБКА|Отказано|Инструмент .* недоступен)/.test(result)) card.classList.add("failed");
@@ -431,7 +456,7 @@ async function send(content, regenerate = false, opts = {}) {
   if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images, videos })); scrollDown(true); }
 
   let seconds = null, tps = null, by = model;
-  let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null;
+  let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null, torCard = null;
   block.classList.add("pending");
   const live = liveStatus(block);
   const flush = () => { if (text) text.innerHTML = renderMarkdown(text.dataset.raw); renderTimer = null; scrollDown(); };
@@ -471,6 +496,7 @@ async function send(content, regenerate = false, opts = {}) {
             if (text) { flush(); text = null; }
             cards[ev.id] = addToolCard(block, ev.name, ev.args); scrollDown(); break;
           case "tool_end": finishToolCard(cards[ev.id], ev.result); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
+          case "tor": torCard = askTor(block, ev, torCard); scrollDown(); break;
           case "error": addError(block, ev.text); break;
           case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
           case "usage": renderCtx(ev); break;
@@ -481,7 +507,7 @@ async function send(content, regenerate = false, opts = {}) {
   } catch (err) {
     addError(block, String(err.message || err));
   } finally {
-    live.stop();
+    live.stop(); torCard?.remove();
     if (renderTimer) clearTimeout(renderTimer);
     flush(); block.classList.remove("pending");
     block.querySelectorAll(".tool.running").forEach(c => c.classList.remove("running"));
@@ -496,7 +522,7 @@ async function send(content, regenerate = false, opts = {}) {
 const fmtSecs = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
 const PHASE = {
   thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
-  web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
+  tor: "Ждёт Tor", web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
   generate_image: "Рисует", generate_video: "Создаёт видео", generate_speech: "Озвучивает", generate_sound: "Создаёт звук",
 };
@@ -510,7 +536,7 @@ function liveStatus(block) {
   el.innerHTML = `<span class="live-spin"></span><span class="live-text"></span><span class="live-time">0 с</span>`;
   block.append(el);
   const t0 = performance.now();
-  let phase = "thinking", detail = "";
+  let phase = "thinking", detail = "", before = null;
   const paint = () => {
     el.querySelector(".live-text").textContent = (PHASE[phase] || "Работает") + (detail ? ` · ${detail}` : "") + "…";
     el.querySelector(".live-time").textContent = fmtSecs((performance.now() - t0) / 1000);
@@ -519,6 +545,10 @@ function liveStatus(block) {
   return {
     on(ev) {
       if (ev.type === "status") phase = ev.phase;
+      else if (ev.type === "tor") {
+        if (ev.state === "over") { if (before) [phase, detail] = before; before = null; }
+        else { before ||= [phase, detail]; phase = "tor"; detail = ev.state === "error" ? "" : `${ev.progress || 0}%`; }
+      }
       else if (ev.type === "progress") { phase = ev.tool; detail = ev.stage === "sampling" ? `${ev.pct}%` : ev.stage === "decoding" && ev.pct ? `сохраняет результат · ${ev.pct}%` : { free: "освобождает память", loading: "готовит модель", decoding: "сохраняет результат" }[ev.stage] || ""; }
       else if (ev.type === "tool_start") {
         phase = PHASE[ev.name] ? ev.name : "thinking";
@@ -1516,16 +1546,25 @@ addEventListener("pointerdown", () => document.body.classList.remove("kbd"), tru
 
 // ------------------------------------------------------------------ window controls
 document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => window.pywebview?.api?.[b.dataset.win]?.());
-document.querySelector(".brandbar").ondblclick = e => { if (!e.target.closest("button")) window.pywebview?.api?.maximize?.(); };
-$("header").ondblclick = e => { if (e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
+const MAC = /Mac/.test(navigator.platform);  // there the system itself moves and zooms the window, see macwindow.py
+document.querySelector(".brandbar").ondblclick = e => { if (!MAC && !e.target.closest("button")) window.pywebview?.api?.maximize?.(); };
+$("header").ondblclick = e => { if (!MAC && e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
 // on a Mac and on Linux the window keeps its native buttons and edges, so ours stay hidden
 const OWN_FRAME = /Win/.test(navigator.platform);
-if (/Mac/.test(navigator.platform)) window.addEventListener("pywebviewready", () => {
+if (MAC) window.addEventListener("pywebviewready", () => {
   document.body.classList.add("mac");  // the page also fills the title bar: leave room for the system's buttons
-  for (const el of document.querySelectorAll(".pywebview-drag-region")) {
-    el.classList.remove("pywebview-drag-region");  // the system moves the window smoother than pywebview
-    el.addEventListener("mousedown", e => { if (e.button === 0 && e.detail < 2 && !e.target.closest("button, input, select, .model-menu")) window.pywebview.api.drag(); });
-  }
+  document.body.append($("#sideBtn"));  // it lies over the panel, and Safari's engine cuts it off at the edge of the header
+  const bars = [...document.querySelectorAll(".pywebview-drag-region")];
+  bars.forEach(b => b.classList.remove("pywebview-drag-region"));  // the system moves the window smoother than pywebview
+  let sent = "";
+  const tell = () => {
+    const places = els => [...els].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden").map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    const z = [places(bars).map(([x, y, w, h]) => [x - 8, 0, w + 16, y + h]), places(document.querySelectorAll("#sideBtn, header button, header input, .model-menu, .chat-menu, dialog[open]"))];
+    if (JSON.stringify(z) !== sent) { sent = JSON.stringify(z); window.pywebview.api.zones(...z); }
+  };
+  tell();
+  addEventListener("resize", tell); addEventListener("transitionend", tell);
+  addEventListener("pointermove", e => { if (e.clientY < 64) tell(); }, { passive: true });
 });
 window.addEventListener("pywebviewready", async () => {
   if (!OWN_FRAME) return;

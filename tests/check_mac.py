@@ -73,21 +73,61 @@ def look(win):
     size = on_main(lambda: w.frame().size.height)
     check("the page is as tall as the window", js("innerHeight") == size, (js("innerHeight"), size))
     left, right, middle = on_main(buttons)
-    print("    system buttons:", left, right, middle, "| logo, header:", js("""JSON.stringify(['.brandbar img', '#sideBtn'].map(s => {
+    print("    system buttons:", left, right, middle, "| panel button, model:", js("""JSON.stringify(['#sideBtn', '#modelBtn'].map(s => {
         const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y + r.height / 2]; }))"""))
-    check("the logo is beside the system buttons", js("document.querySelector('.brandbar img').getBoundingClientRect().x") > right + 4)
+    place = "JSON.stringify((r => [r.x, r.y + r.height / 2])(document.querySelector('#sideBtn').getBoundingClientRect()))"
+    spot = json.loads(js(place))
+    check("nothing cuts the panel's button off", js("document.querySelector('#sideBtn').parentElement === document.body"))
+    check("the panel's button is right after the system buttons", right + 4 < spot[0] < right + 30 and abs(spot[1] - middle) <= 2, (spot, right, middle))
     click("#sideBtn")
     check("a button in the title bar answers a click", until(lambda: js("document.body.classList.contains('no-side')")))
     time.sleep(0.6)
     picture("2-no-side")
-    check("without the side panel nothing lies under the system buttons", js("document.querySelector('#sideBtn').getBoundingClientRect().x") > right + 4)
+    check("the panel's button stays in its place without the panel", json.loads(js(place)) == spot and js("document.querySelector('#showNew').getBoundingClientRect().x") > spot[0] + 28, js(place))
     js("document.querySelector('#langBtn').click()")
     time.sleep(0.5)
     picture("3-language")
     check("no frame around a button that got the focus by itself", js("getComputedStyle(document.activeElement).outlineStyle") == "none" and js("document.activeElement.tagName") == "BUTTON")
     js("document.querySelector('#langDlg').close()")
+
+    def pull(selector, twice=False):  # with the real mouse, like a person
+        import Quartz
+        x, y = json.loads(js(f"(r => JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]))(document.querySelector('{selector}').getBoundingClientRect())"))
+        f, top = on_main(w.frame), on_main(lambda: AppKit.NSScreen.screens()[0].frame().size.height)
+        x, y = f.origin.x + x, top - f.origin.y - f.size.height + y
+        steps = [(Quartz.kCGEventMouseMoved, 0), (Quartz.kCGEventLeftMouseDown, 0)] + [(Quartz.kCGEventLeftMouseDragged, i * 4) for i in range(1, 16)] + [(Quartz.kCGEventLeftMouseUp, 60)]
+        if twice:
+            steps = [(kind, n) for n in (1, 2) for kind in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp)]
+        for kind, d in steps:
+            e = Quartz.CGEventCreateMouseEvent(None, kind, (x, y) if twice else (x + d, y + d / 2), Quartz.kCGMouseButtonLeft)
+            if twice:
+                Quartz.CGEventSetIntegerValueField(e, Quartz.kCGMouseEventClickState, d)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+            time.sleep(0.05 if d else 0.3)
+        time.sleep(0.5)
+        g = on_main(w.frame)
+        return g.origin.x - f.origin.x, f.origin.y - g.origin.y
+    def noise(e):  # a MacBook's trackpad sends its own events while it is pressed, so the press is not the last one
+        for _ in range(3):
+            AppKit.NSApp.postEvent_atStart_(AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+                AppKit.NSEventTypeApplicationDefined, AppKit.NSMakePoint(0, 0), 0, 0, 0, None, 0, 0, 0), False)
+        return e
+    extra = on_main(lambda: AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskLeftMouseDragged, noise))
+    on_main(lambda: (AppKit.NSApp.activateIgnoringOtherApps_(True), w.setFrame_display_(AppKit.NSMakeRect(40, 60, 900, 600), True)))
+    time.sleep(0.7)
+    moved = pull("#sysmon")
+    check("the window moves when the title bar is pulled", moved[0] > 20, moved)
+    js("document.body.classList.contains('no-side') && document.querySelector('#sideBtn').click()")
+    time.sleep(0.6)
+    moved = pull(".brandbar")
+    check("the window moves when the top of the side panel is pulled", moved[0] > 20, moved)
+    was = on_main(w.frame)
+    pull("#modelBtn")
+    check("a button in the title bar does not move the window", on_main(w.frame) == was)
+    js("closeModelMenu?.()") if js("typeof closeModelMenu === 'function'") else js("document.body.click()")
+    on_main(lambda: AppKit.NSEvent.removeMonitor_(extra))
     before = on_main(lambda: w.frame().size.width)
-    win._js_api.maximize()
+    pull("#sysmon", twice=True)
     check("a double click on the title bar zooms the window", until(lambda: on_main(lambda: w.frame().size.width) != before), before)
     on_main(lambda: w.toggleFullScreen_(None))
     check("full screen: no room left for hidden buttons", until(lambda: js("document.body.classList.contains('full')")))
