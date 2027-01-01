@@ -7,7 +7,7 @@
 <meta name="description" content="A free desktop app for local AI models: chat, web search, files, pictures, video and speech on Windows, macOS and Linux.">
 <meta property="og:title" content="Efia">
 <meta property="og:description" content="AI that runs on your own computer. Free, no account.">
-<meta property="og:image" content="https://sonaneir.github.io/Efia/screenshots/chat.png">
+<meta property="og:image" content="https://sonaneir.github.io/Efia/screenshots/light.png">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -18,30 +18,32 @@
   <h1>AI that runs on your own computer</h1>
   <p>Chat, web search, files, pictures, video and speech with open models. Free, no account, and your conversations stay with you.</p>
   <div class="get" id="install">
-    <div class="tabs" role="tablist" aria-label="Ways to install">
-      <button role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true">Ask your agent</button>
+    <div class="os" role="tablist" aria-label="Your system">
       <button role="tab" id="t-win" aria-controls="p-win">Windows</button>
       <button role="tab" id="t-mac" aria-controls="p-mac">macOS</button>
       <button role="tab" id="t-linux" aria-controls="p-linux">Linux</button>
     </div>
-    <div class="pane" role="tabpanel" id="p-agent" aria-labelledby="t-agent">
-      <div class="cmd"><code>Install Efia on this computer by following https://raw.githubusercontent.com/sonaneir/Efia/main/docs/agent.md</code><button class="copy">Copy</button></div>
-      <p>Paste it into Claude Code, Codex, Cursor or another agent that can run commands. It asks before installing anything extra.</p>
+    <div role="tabpanel" id="p-win" aria-labelledby="t-win">
+      <div class="cmd"><code tabindex="0">irm https://raw.githubusercontent.com/sonaneir/Efia/main/install.ps1 | iex</code><button class="copy" type="button">Copy</button></div>
+      <p class="hint">Paste it into PowerShell and press Enter. Windows 10 or 11.</p>
     </div>
-    <div class="pane" role="tabpanel" id="p-win" aria-labelledby="t-win">
-      <div class="cmd"><code>irm https://raw.githubusercontent.com/sonaneir/Efia/main/install.ps1 | iex</code><button class="copy">Copy</button></div>
-      <p>Windows 10 or 11. Open PowerShell from the Start menu, paste the line and press Enter. Then open Efia from the Start menu.</p>
+    <div role="tabpanel" id="p-mac" aria-labelledby="t-mac">
+      <div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash</code><button class="copy" type="button">Copy</button></div>
+      <p class="hint">Paste it into Terminal and press Enter. Apple Silicon or Intel.</p>
     </div>
-    <div class="pane" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
-      <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash</code><button class="copy">Copy</button></div>
-      <p>Apple Silicon or Intel. Open Terminal, paste the line and press Enter. Then open Efia from Launchpad.</p>
+    <div role="tabpanel" id="p-linux" aria-labelledby="t-linux">
+      <div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash</code><button class="copy" type="button">Copy</button></div>
+      <p class="hint">Paste it into a terminal and press Enter. Ubuntu, Fedora, Arch, openSUSE and others.</p>
     </div>
-    <div class="pane" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
-      <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/sonaneir/Efia/main/install.sh | bash</code><button class="copy">Copy</button></div>
-      <p>Ubuntu, Debian, Fedora, Arch, openSUSE and others. Open a terminal, paste the line and press Enter. Then open Efia from the applications menu.</p>
+    <div class="agent">
+      <div>
+        <h2>Or ask your agent to install it</h2>
+        <p>Copy a short prompt into Claude Code, Codex or Cursor. It does the rest and asks before installing anything extra.</p>
+      </div>
+      <button class="copy" type="button" data-copy="Install Efia on this computer by following https://sonaneir.github.io/Efia/agent.md">Copy prompt</button>
     </div>
   </div>
-  <img class="shot" src="screenshots/chat.png" width="2560" height="1600" alt="Efia answering a question with sources from the web">
+  <img class="shot" src="screenshots/light.png" width="2560" height="1600" alt="Efia answering a question with sources from the web">
 </div>
 
 <section>
@@ -56,8 +58,8 @@
     <a href="guide.html#tor"><h3>Built-in Tor</h3><p>Hides your address from search engines and websites. If Tor is down, nothing gets out.</p></a>
   </div>
   <div class="pair">
-    <figure><img loading="lazy" src="screenshots/video.png" alt="A video with speech in the chat"><figcaption>A video with speech and sound</figcaption></figure>
-    <figure><img loading="lazy" src="screenshots/catalog.png" alt="Recommended models"><figcaption>Models chosen for your hardware</figcaption></figure>
+    <figure><img loading="lazy" src="screenshots/video-light.png" alt="A video with speech in the chat"><figcaption>A video with speech and sound</figcaption></figure>
+    <figure><img loading="lazy" src="screenshots/catalog-light.png" alt="Recommended models"><figcaption>Models chosen for your hardware</figcaption></figure>
   </div>
 </section>
 
@@ -85,12 +87,16 @@
     t.onclick = () => pick(t);
     t.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus(); } };
   });
-  pick(tabs.find(t => t.id === 't-' + location.hash.slice(1)) || tabs[0]);
-  for (const b of document.querySelectorAll('.copy')) b.onclick = async () => {
-    try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied'; }
-    catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Selected'; }
-    setTimeout(() => b.textContent = 'Copy', 1500);
-  };
+  const ua = navigator.userAgent, mine = /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : 'win';
+  pick(document.getElementById('t-' + location.hash.slice(1)) || document.getElementById('t-' + mine));
+  for (const b of document.querySelectorAll('.copy')) {
+    const label = b.textContent, text = b.dataset.copy || b.previousElementSibling.textContent;
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+      catch { prompt('Copy this:', text); }
+      setTimeout(() => b.textContent = label, 1500);
+    };
+  }
 }
 </script>
 </body>
