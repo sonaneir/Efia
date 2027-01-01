@@ -547,7 +547,7 @@ let modelRetry = 0;
 async function loadModels() {
   let models = [], error = "";
   try { ({ models, error } = await api("/api/models")); } catch (e) { error = e.message; }
-  // Ollama often starts a few seconds after Windows/Orin: keep trying for a minute instead of showing "no models"
+  // Ollama often starts a few seconds after Windows/Efia: keep trying for a minute instead of showing "no models"
   if ((error || !models.length) && modelRetry < 20) {
     modelRetry++;
     $("#modelBtn").classList.add("loading"); $("#modelBtnName").textContent = "Загрузка моделей…";
@@ -700,6 +700,26 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   if (b.dataset.tab === "models") { loadOllamaModels(); loadCatalog(); pollMedia(); }
   if (b.dataset.tab !== "skills") closeSkillEditor();
 });
+// ------------------------------------------------------------------ language: asked on the first start, then one click away
+$("#langBtn span").textContent = LANG.toUpperCase();
+async function setLanguage(language) {
+  $("#langDlg").close();
+  settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ language }) });
+  applyLangSetting(language);
+}
+function chooseLanguage() {
+  const d = $("#langDlg"), first = !settings.language;
+  d.querySelector(".lang-list").innerHTML = Object.entries(LANGS).filter(([k]) => k !== "auto")
+    .map(([k, name]) => `<button type="button" lang="${k}" data-lang="${k}" class="${k === LANG ? "on" : ""}">${name}</button>`).join("");
+  d.onclick = e => {
+    const b = e.target.closest("[data-lang]");
+    if (b) setLanguage(b.dataset.lang); else if (e.target === d && !first) d.close();
+  };
+  d.oncancel = e => { if (first) { e.preventDefault(); setLanguage("en"); } };
+  d.showModal(); d.querySelector(".on")?.focus();
+}
+$("#langBtn").onclick = () => streaming ? toast("Дождитесь конца ответа") : chooseLanguage();
+
 $("#openSettings").onclick = () => {
   for (const el of dlg.querySelectorAll("[name]")) {
     if (el.type === "checkbox") el.checked = !!settings[el.name]; else el.value = settings[el.name] ?? "";
@@ -1092,7 +1112,11 @@ document.querySelector(".brandbar").ondblclick = e => { if (!e.target.closest("b
 $("header").ondblclick = e => { if (e.target === e.currentTarget) window.pywebview?.api?.maximize?.(); };
 // on a Mac the window keeps its native title bar and edges, so ours stay hidden
 const IS_MAC = /Mac/.test(navigator.platform);
-window.addEventListener("pywebviewready", () => { if (!IS_MAC) document.body.classList.add("native"); });
+window.addEventListener("pywebviewready", async () => {
+  if (IS_MAC) return;
+  document.body.classList.add("native");
+  document.body.classList.toggle("maxed", !!await window.pywebview.api.is_maximized());  // also after a page reload
+});
 document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   if (e.button === 0) {
     e.preventDefault();
@@ -1106,6 +1130,7 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   renderChat({ messages: [] });
   settings = await api("/api/settings");
   applyLangSetting(settings.language);
+  if (!settings.language) chooseLanguage();
   renderToolBadges();
   await loadModels();
   await loadChats();

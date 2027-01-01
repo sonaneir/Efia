@@ -15,10 +15,10 @@ for d in (DATA, CHATS, SKILLS, WORKSPACE):
     d.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_SYSTEM = (
-    "Ты — полезный ассистент, работающий локально на компьютере пользователя. "
-    "Отвечай на языке пользователя. Если нужна свежая информация из интернета — "
-    "используй web_search и fetch_url, а в ответе указывай источники. "
-    "Если подходящий скилл есть в списке — сначала загрузи его через use_skill."
+    "You are a helpful assistant running locally on the user's computer. "
+    "Always answer in the language the user writes in. If fresh information from the internet is needed, "
+    "use web_search and fetch_url, and name the sources in the answer. "
+    "If a suitable skill is in the list, load it with use_skill first."
 )
 
 DEFAULTS = {
@@ -31,7 +31,7 @@ DEFAULTS = {
     "system_prompt": DEFAULT_SYSTEM,
     "temperature": 0.7,
     "num_ctx": 32768,                # Ollama only: context window
-    "language": "auto",              # interface language; "auto" = follow the system
+    "language": "",                  # interface language; "" = not chosen yet: English + a question on the first start; "auto" = follow the system
     "think": False,                  # Ollama: reasoning off -> faster answers, nothing hidden to wait for
     "auto_update_models": True,      # Ollama: re-pull models once a day
     "auto_delete_days": 30,          # Ollama: delete models unused this many days (0 = never); default model is kept

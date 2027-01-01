@@ -146,7 +146,7 @@ atexit.register(_kill)
 
 
 def _kill_orphans():
-    """A tor process left behind by a crashed Orin would hold the port."""
+    """A tor process left behind by a crashed Efia would hold the port."""
     if sys.platform != "win32":
         subprocess.run(["pkill", "-f", "^" + re.escape(str(EXE))], capture_output=True)
         return

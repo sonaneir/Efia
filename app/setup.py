@@ -1,4 +1,4 @@
-"""First start: is everything Orin needs on this computer? If not, offer to install or start it.
+"""First start: is everything Efia needs on this computer? If not, offer to install or start it.
 Nothing is installed without the user pressing the button."""
 import asyncio
 import os

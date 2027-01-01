@@ -1,4 +1,4 @@
-# Creates "Orin" shortcuts in the Start menu and on the desktop.
+# Creates "Efia" shortcuts in the Start menu and on the desktop.
 # Run again after moving the folder. Then: right-click the shortcut -> "Pin to taskbar".
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -6,7 +6,7 @@ $root = $PSScriptRoot
 $venv = Join-Path $root ".venv"
 $pyw = Join-Path $venv "Scripts\pythonw.exe"
 
-# ---- what Orin needs: if something is missing, offer to install it (winget = Microsoft's package manager)
+# ---- what Efia needs: if something is missing, offer to install it (winget = Microsoft's package manager)
 function Confirm-Install($what) {
     return (Read-Host "$what is not installed. Install it now? [Y/n]") -notmatch '^\s*(n|no)\s*$'
 }
@@ -49,16 +49,20 @@ $wv = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 if (-not ("HKLM:\SOFTWARE\WOW6432Node\$wv", "HKLM:\SOFTWARE\$wv", "HKCU:\Software\$wv" | Where-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv })) {
     Install-WithWinget "Microsoft.EdgeWebView2Runtime" "Microsoft WebView2" "https://developer.microsoft.com/microsoft-edge/webview2/"
 }
-# Ollama and the models are offered by Orin itself on the first start
+# Ollama and the models are offered by Efia itself on the first start
 
-# remove shortcuts left from the old name
-foreach ($old in @((Join-Path ([Environment]::GetFolderPath("Programs")) "LocalMind.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "LocalMind.lnk"))) {
-    if (Test-Path $old) { Remove-Item $old }
+# remove shortcuts left from the old names
+foreach ($name in "LocalMind", "Orin") {
+    foreach ($dir in "Programs", "Desktop") {
+        $old = Join-Path ([Environment]::GetFolderPath($dir)) "$name.lnk"
+        # only our own: it starts main.py from this folder
+        if ((Test-Path $old) -and (New-Object -ComObject WScript.Shell).CreateShortcut($old).Arguments -like "*$(Join-Path $root 'main.py')*") { Remove-Item $old }
+    }
 }
 
 # The shortcut carries the same AppUserModelID the app sets on itself (main.py APP_ID),
-# so Windows shows Orin's icon on the taskbar instead of Python's.
-$appId = "Orin.Desktop"
+# so Windows shows Efia's icon on the taskbar instead of Python's.
+$appId = "Efia.Desktop"
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -74,7 +78,7 @@ interface IPropertyStore {
 [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PROPERTYKEY { public Guid fmtid; public uint pid; }
 [StructLayout(LayoutKind.Explicit)] struct PROPVARIANT { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; }
 
-public static class OrinShortcut {
+public static class EfiaShortcut {
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr pbc, int flags, ref Guid riid, out IPropertyStore ps);
 
@@ -97,20 +101,23 @@ public static class OrinShortcut {
 
 $shell = New-Object -ComObject WScript.Shell
 $targets = @(
-    (Join-Path ([Environment]::GetFolderPath("Programs")) "Orin.lnk"),
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Orin.lnk")
+    (Join-Path ([Environment]::GetFolderPath("Programs")) "Efia.lnk"),
+    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Efia.lnk")
 )
-# an Orin pinned to the taskbar keeps its own copy of the shortcut: update it too
-$pinned = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Orin.lnk"
-if (Test-Path $pinned) { $targets += $pinned }
+# an app pinned to the taskbar keeps its own copy of the shortcut: update it too
+# (pinned under the old name it stays "Orin" in the tooltip until it is pinned again)
+foreach ($name in "Efia", "Orin") {
+    $pinned = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\$name.lnk"
+    if (Test-Path $pinned) { $targets += $pinned }
+}
 foreach ($lnkPath in $targets) {
     $lnk = $shell.CreateShortcut($lnkPath)
     $lnk.TargetPath = $pyw
     $lnk.Arguments = "`"$(Join-Path $root 'main.py')`""
     $lnk.WorkingDirectory = $root
-    $lnk.IconLocation = (Join-Path $root "static\icon.ico") + ",0"
-    $lnk.Description = "Orin - local AI chat"
+    $lnk.IconLocation = (Join-Path $root "static\petals.ico") + ",0"
+    $lnk.Description = "Efia - local AI chat"
     $lnk.Save()
-    [OrinShortcut]::SetAppId($lnkPath, $appId)
+    [EfiaShortcut]::SetAppId($lnkPath, $appId)
     Write-Host "Created $lnkPath"
 }

@@ -1,4 +1,4 @@
-"""Orin — desktop chat for local LLMs with web access, MCP and skills.
+"""Efia — desktop chat for local LLMs with web access, MCP and skills.
 
     python main.py            # opens a desktop window
     python main.py --browser  # opens in your browser instead
@@ -41,11 +41,11 @@ def free_port(start=8765):
                 return p
             except OSError:
                 continue
-    raise RuntimeError("нет свободного порта")
+    raise RuntimeError("no free port")
 
 
 def _is_python(pid):
-    """Another Orin is a python(w).exe process: don't mistake a browser tab titled "Orin" for it."""
+    """Another Efia is a python(w).exe process: don't mistake a browser tab titled "Efia" for it."""
     import ctypes
     from ctypes import wintypes
     k = ctypes.windll.kernel32
@@ -61,7 +61,7 @@ def _is_python(pid):
         k.CloseHandle(ctypes.c_void_p(hp))
 
 
-def _hwnd(title="Orin", visible=True, other=False):
+def _hwnd(title="Efia", visible=True, other=False):
     """Top-level window with the given title (Windows only): of THIS process, or of another one."""
     import ctypes
     from ctypes import wintypes
@@ -137,6 +137,16 @@ def _work_area(h=None, rect=None):
 def _place(h, r):
     import ctypes
     ctypes.windll.user32.SetWindowPos(h, None, r[0], r[1], r[2] - r[0], r[3] - r[1], 0x0004 | 0x0010)
+
+
+def _frame(h, maxed):
+    """Windows 11 draws rounded corners and a thin border: wanted on a normal window, gaps on a maximized one."""
+    import ctypes
+    ok = True
+    for attr, v in ((33, 1 if maxed else 2),                       # WINDOW_CORNER_PREFERENCE: DONOTROUND / ROUND
+                    (34, 0xFFFFFFFE if maxed else 0xFFFFFFFF)):    # BORDER_COLOR: NONE / DEFAULT
+        ok &= ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(h), attr, ctypes.byref(ctypes.c_uint(v)), 4) == 0
+    return ok  # False on Windows 10: nothing to change there
 
 
 def _save_geometry(*_):
@@ -234,6 +244,7 @@ class WindowApi:
             _STATE["normal"] = _rect(h)
             _place(h, _work_area(h))
             _STATE["max"] = True
+        _frame(h, _STATE["max"])
         self._win.evaluate_js(f"document.body.classList.toggle('maxed', {str(_STATE['max']).lower()})")
 
     def copy(self, text):
@@ -294,7 +305,7 @@ def style_window(title):
     try:
         import ctypes
         u = ctypes.windll.user32
-        ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.ico")
+        ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "petals.ico")
         hwnd = None
         for _ in range(100):
             hwnd = _hwnd(title, visible=False)
@@ -306,9 +317,7 @@ def style_window(title):
         for size, which in ((16, 0), (32, 1)):  # ICON_SMALL, ICON_BIG
             h = u.LoadImageW(None, ico, 1, size, size, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
             u.SendMessageW(hwnd, 0x80, which, h)  # WM_SETICON
-        # rounded corners (Windows 11): DWMWA_WINDOW_CORNER_PREFERENCE=33, DWMWCP_ROUND=2
-        pref = ctypes.c_int(2)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(pref), 4)
+        _frame(hwnd, _STATE["max"])
     except Exception as e:
         print(f"window style: {e}")
 
@@ -335,7 +344,7 @@ def _mac_identity():
     try:
         import AppKit
         info = AppKit.NSBundle.mainBundle().infoDictionary()
-        info["CFBundleName"] = info["CFBundleDisplayName"] = "Orin"
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "Efia"
         icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "icon.png")
         AppKit.NSApplication.sharedApplication().setApplicationIconImage_(
             AppKit.NSImage.alloc().initWithContentsOfFile_(icon))
@@ -343,18 +352,19 @@ def _mac_identity():
         print(f"mac identity: {e}")
 
 
-APP_ID = "Orin.Desktop"  # keep in sync with install_shortcuts.ps1
+APP_ID = "Efia.Desktop"  # keep in sync with install_shortcuts.ps1
 
 
 def _single_instance():
-    """True if we are the only Orin window. Otherwise bring the running one to the front."""
+    """True if we are the only Efia window. Otherwise bring the running one to the front."""
     if sys.platform != "win32" or "--server" in sys.argv or "--browser" in sys.argv:
         return True
     import ctypes
     k = ctypes.windll.kernel32
     k.CreateMutexW.restype = ctypes.c_void_p
-    # one Orin per data folder (a test copy with its own LOCALMIND_DATA may run alongside)
+    # one Efia per data folder (a test copy with its own LOCALMIND_DATA may run alongside)
     tag = "" if not os.environ.get("LOCALMIND_DATA") else "." + str(__import__("zlib").crc32(os.path.abspath(os.environ["LOCALMIND_DATA"]).lower().encode()))
+    # the mutex keeps the old app name: an old copy still open must not share data/ with a new one
     _single_instance.mutex = k.CreateMutexW(None, False, "Local\\Orin.Desktop.single" + tag)
     if k.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
         return True
@@ -386,13 +396,13 @@ def main():
 
     if "--server" in sys.argv:
         server = make_server()
-        print(f"Orin: {url}")
+        print(f"Efia: {url}")
         asyncio.run(server.serve())
         return
 
     if sys.platform == "win32":
-        # Own taskbar identity instead of "Python": matches the AppUserModelID on the Orin shortcut,
-        # so the taskbar button and pins use Orin's icon.
+        # Own taskbar identity instead of "Python": matches the AppUserModelID on the Efia shortcut,
+        # so the taskbar button and pins use Efia's icon.
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
@@ -410,7 +420,7 @@ def main():
                 return False
             time.sleep(0.01)
         trace("server started")
-        print(f"Orin: {url}", flush=True)
+        print(f"Efia: {url}", flush=True)
         return True
 
     if "--browser" not in sys.argv:
@@ -421,7 +431,7 @@ def main():
             mac = sys.platform == "darwin"  # native title bar there: our frameless window code is Windows-only
             if mac:
                 _mac_identity()
-            win = webview.create_window("Orin", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
+            win = webview.create_window("Efia", html=f"<body style='background:{bg}'></body>", width=1280, height=840,
                                         min_size=(820, 560), hidden=True,
                                         background_color=bg, frameless=not mac, easy_drag=False, js_api=api,
                                         text_select=True)
@@ -431,7 +441,7 @@ def main():
             def on_loaded():
                 # the window stays hidden until the page is drawn: no empty frame, no jump into place
                 if getattr(on_loaded, "done", False) or not (win.get_current_url() or "").startswith(url):
-                    return  # the blank placeholder page, not Orin yet
+                    return  # the blank placeholder page, not Efia yet
                 on_loaded.done = True
                 trace("page loaded")
                 maxed = False
@@ -445,7 +455,7 @@ def main():
                     if h:
                         _STATE["hwnd"] = h
                         maxed = _restore_geometry(h)
-                    style_window("Orin")
+                    style_window("Efia")
                 time.sleep(0.15)  # let WebView2 paint the first frame
                 win.show()
                 trace("window shown")
@@ -466,7 +476,7 @@ def main():
                 if wait_server():
                     win.load_url(url)
                 else:
-                    win.load_html("<body style='font:14px system-ui;padding:30px'>Orin: сервер не запустился, см. data/localmind.log</body>")
+                    win.load_html("<body style='font:14px system-ui;padding:30px'>Efia could not start. Details: data/localmind.log</body>")
                     win.show()
 
             webview.start(go)

@@ -85,7 +85,7 @@ async def stream_ollama(msgs, tools, s):
     body["think"] = bool(s.get("think"))
 
     from . import models_manager
-    if s["model"] not in models_manager.session_models:  # another model of Orin's in memory: free it first
+    if s["model"] not in models_manager.session_models:  # another model of Efia's in memory: free it first
         await models_manager.activate(s["model"], preload=False, s=s)
     models_manager.session_models.add(s["model"])
     async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10)) as c:

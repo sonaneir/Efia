@@ -229,7 +229,7 @@ def recent_log():
 
 
 # ---------------------------------------------------------------- memory: one model in RAM/VRAM at a time
-session_models = set()  # local models Orin loaded in this run (others belong to other apps: never touched)
+session_models = set()  # local models Efia loaded in this run (others belong to other apps: never touched)
 
 
 async def loaded(s=None):
@@ -249,7 +249,7 @@ async def unload(names, s=None):
 
 
 async def activate(model, preload=True, s=None):
-    """Switching chats/models: free what Orin loaded for other models, then warm up this one."""
+    """Switching chats/models: free what Efia loaded for other models, then warm up this one."""
     s = s or load_settings()
     from .providers import API_PREFIX
     if not model or model.startswith(API_PREFIX):
@@ -279,7 +279,7 @@ async def _warm(model, s):
 
 
 async def unload_session():
-    """Orin is closing: give the memory back."""
+    """Efia is closing: give the memory back."""
     if session_models:
         try:
             now = await loaded()

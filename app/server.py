@@ -138,7 +138,7 @@ def save_generated(name: str):
         raise HTTPException(404, "Файл не найден")
     folder = Path.home() / "Downloads"
     folder.mkdir(exist_ok=True)
-    return {"path": str(shutil.copy2(p, folder / f"Orin-{p.name}"))}
+    return {"path": str(shutil.copy2(p, folder / f"Efia-{p.name}"))}
 
 
 @app.get("/api/system")
@@ -409,14 +409,15 @@ def export_chat(cid: str):
     import re
     from pathlib import Path
     c = _load(cid)
-    lines = [f"# {c.get('title') or 'Чат'}", ""]
+    you = {"ru": "Вы", "uk": "Ви"}.get(load_settings().get("language"), "You")
+    lines = [f"# {c.get('title') or 'Chat'}", ""]
     for m in c["messages"]:
         if m["role"] == "user":
-            lines += ["## Вы", "", m.get("content") or "", ""]
+            lines += [f"## {you}", "", m.get("content") or "", ""]
         elif m.get("media"):
             lines += [f"![{m['media']['type']}]({(media.OUT / m['media']['file']).as_uri()})", ""]
         elif m["role"] == "assistant" and (m.get("content") or "").strip():
-            lines += [f"## {c.get('model') or 'Orin'}", "", m["content"].strip(), ""]
+            lines += [f"## {c.get('model') or 'Efia'}", "", m["content"].strip(), ""]
     folder = Path.home() / "Downloads"
     folder.mkdir(exist_ok=True)
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", c.get("title") or "chat").strip()[:60] or "chat"

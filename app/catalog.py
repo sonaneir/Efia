@@ -121,7 +121,7 @@ async def build():
         raise RuntimeError(err)
     for attempt in range(4):  # through Tor: on 429 (busy exit node) retry on a new circuit
         proxy = proxy_of(s)
-        c = httpx.AsyncClient(timeout=40 if proxy else 20, headers={"User-Agent": "Orin"},
+        c = httpx.AsyncClient(timeout=40 if proxy else 20, headers={"User-Agent": "Efia"},
                               proxy=proxy, trust_env=not proxy)
         results = []
         for t in SEARCHES:  # one by one: gentler on rate limits
@@ -172,7 +172,7 @@ async def build():
                         if attempt == 0:
                             r = await c.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
                         else:  # rate-limited exit node: same request on a fresh Tor circuit
-                            async with httpx.AsyncClient(timeout=40, headers={"User-Agent": "Orin"},
+                            async with httpx.AsyncClient(timeout=40, headers={"User-Agent": "Efia"},
                                                          proxy=proxy_of(s), trust_env=False) as c2:
                                 r = await c2.get(f"{HF}/models/{m['id']}/tree/main", params={"recursive": "true"})
                         r.raise_for_status()

@@ -1,37 +1,36 @@
 <div align="center">
   <img src="static/icon.png" width="88" alt="">
-  <h1>Orin</h1>
-  <p>Чат в духе Claude Desktop для моделей, которые работают на вашем компьютере.<br>
-  Ищет в интернете, работает с файлами, понимает скиллы и MCP.</p>
+  <h1>Efia</h1>
+  <p>A Claude Desktop-style chat for models that run on your own computer.<br>
+  Searches the web, makes pictures and video, works with files, understands skills and MCP.</p>
+  <p><sub>Efia comes from the Greek <i>ευφυΐα</i>, “intelligence”.</sub></p>
   <p>
-    <a href="#установка">Установка</a> ·
-    <a href="#возможности">Возможности</a> ·
-    <a href="#приватность">Приватность</a> ·
-    <a href="#если-что-то-не-работает">Если не работает</a> ·
-    <a href="#разработка">Разработка</a>
+    <a href="#installation">Installation</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#privacy">Privacy</a> ·
+    <a href="#troubleshooting">Troubleshooting</a> ·
+    <a href="#development">Development</a>
   </p>
 </div>
 
-![Ответ с поиском в интернете](docs/screenshots/chat.png)
+![An answer with web search](docs/screenshots/chat.png)
 
-Модели запускает [Ollama](https://ollama.com). Переписка остаётся на вашем компьютере, подписка и аккаунт не нужны. При желании можно подключить и модели по API.
+Models are run by [Ollama](https://ollama.com). Conversations stay on your computer, and no account or subscription is needed. API models can be connected too.
 
-## Установка
+## Installation
 
 | | Windows | macOS |
 |---|---|---|
-| Система | Windows 10 или 11 | Mac на Apple Silicon или Intel |
-| Состояние | основная платформа | экспериментально, [ещё не проверено на настоящем Mac](CLAUDE.md#состояние-macos) |
-| Python | 3.11 или новее | 3.11 или новее |
-| Видеокарта | желательна NVIDIA от 8 ГБ | используется общая память Mac |
+| System | Windows 10 or 11 | Mac with Apple Silicon or Intel |
+| Status | main platform | experimental, [not yet tested on a real Mac](CLAUDE.md#состояние-macos) |
+| Python | 3.11 or newer | 3.11 or newer |
+| Graphics | NVIDIA with 8 GB or more recommended | uses the Mac's shared memory |
 
-Без подходящей видеокарты модели тоже работают, но медленнее. Одна модель занимает на диске примерно от 5 до 40 ГБ.
+Models also work without a suitable graphics card, only slower. One model takes roughly 5 to 40 GB of disk space.
 
 ### Windows
 
-1. Установите [Python](https://www.python.org/downloads/). В установщике отметьте **Add python.exe to PATH**.
-2. Установите [Ollama](https://ollama.com/download).
-3. Установите Orin (нужен [Git](https://git-scm.com/downloads)):
+1. Download Efia (you need [Git](https://git-scm.com/downloads)) and run the installer:
 
    ```powershell
    git clone https://github.com/sonaneir/Orin.git
@@ -39,14 +38,15 @@
    powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
    ```
 
-4. Откройте **Orin** из меню «Пуск» или с рабочего стола.
+   If Python or WebView2 is missing, the installer offers to install it.
 
-Чтобы закрепить на панели задач, нажмите правой кнопкой на значок открытого Orin → «Закрепить на панели задач». Запуск без ярлыков: `run.bat`.
+2. Open **Efia** from the Start menu or the desktop.
+
+To keep it on the taskbar, right-click the icon of the running app → **Pin to taskbar**. To start without shortcuts, use `run.bat`.
 
 ### macOS
 
-1. Установите Python (`brew install python` или с [python.org](https://www.python.org/downloads/)) и [Ollama](https://ollama.com/download).
-2. Установите Orin:
+1. Download Efia and run the installer:
 
    ```bash
    git clone https://github.com/sonaneir/Orin.git
@@ -54,97 +54,120 @@
    ./install_mac.sh
    ```
 
-3. Откройте **Orin** из Launchpad или через Spotlight.
+   If Python is missing, the script offers to install it with Homebrew or opens python.org.
 
-### Первая модель
+2. Open **Efia** from Launchpad or Spotlight.
 
-Откройте **Настройки → Модели** и скачайте модель из подборки. Там отмечено, какие целиком помещаются в память вашей видеокарты: они самые быстрые. Можно указать и любую другую модель Ollama, например `qwen3:8b`.
+### Ollama and the first model
 
-### Обновление
+If Ollama is missing or not running, Efia says so on its first screen. One button downloads (about 2 GB), installs and starts it.
 
-Закройте Orin, выполните `git pull` в его папке и запустите установочный скрипт ещё раз. Чаты и настройки сохранятся.
+Then open **Settings → Models** and download a model from the list. It marks the models that fit entirely into your graphics card: those are the fastest. Any other Ollama model works too, for example `qwen3:8b`.
 
-## Возможности
+### Updating
 
-### Чат
+Close Efia, run `git pull` in its folder and run the install script again. Chats and settings are kept.
 
-- Видно, что происходит и сколько длится: «Загружает модель», «Ищет в интернете», «Пишет». После ответа остаются время и скорость.
-- Следующее сообщение можно писать, не дожидаясь ответа: оно встанет в очередь или уйдёт сразу. Остановить ответ: `Esc`.
-- Кружок у поля ввода показывает, сколько контекста занято и когда пора начать новый чат.
-- Чаты можно искать, закреплять, переименовывать и сохранять в Markdown. Отправленное сообщение можно изменить.
-- Вверху видно, сколько занято оперативной памяти и видеопамяти (видеопамять только для NVIDIA).
+## Features
 
-![Модель ищет в интернете, следующее сообщение ждёт в очереди](docs/screenshots/live.png)
+### Chat
 
-### Инструменты
+- You always see what is happening and for how long: loading the model, searching the web, writing. The time and speed stay under the answer.
+- You can write the next message without waiting: it is queued or sent right away. `Esc` stops the answer.
+- The ring next to the input shows how much of the context is used and when it is time for a new chat.
+- Chats are named by meaning, not by their first words. A name you give is never changed.
+- Chats can be searched, pinned, renamed and saved as Markdown. A sent message can be edited.
+- RAM and video memory use is shown at the top (video memory for NVIDIA only).
 
-Модель сама решает, когда искать в интернете, открыть страницу, прочитать или записать файл в рабочей папке. Каждый инструмент выключается кнопкой под полем ввода. Выполнение команд в терминале по умолчанию выключено.
+![The model searches the web while the next message waits in the queue](docs/screenshots/live.png)
 
-### Модели
+### Pictures and video
 
-- В списке видно, локальная модель или по API, для чего она подходит и что умеет.
-- Раз в сутки Orin ищет на Hugging Face популярные модели без цензуры и подбирает размер под ваше железо.
-- Установленные модели обновляются сами. Те, которыми не пользовались 30 дней, удаляются, кроме основной. Срок меняется в настройках, удаление можно выключить.
-- Память освобождается, когда вы переходите в чат с другой моделью или закрываете приложение.
-- По API подключается любой OpenAI-совместимый сервер: OpenRouter, LM Studio, vLLM.
+Ask “draw…” or “make a video…” and the result appears in the chat. Everything is computed on your machine. A picture can be saved, redone or animated.
 
-| Выбор модели | Подборка |
+| | Model | One-time download | On an RTX 5070 Ti 16 GB |
+|---|---|---|---|
+| Pictures up to 1280×720 or 1024×1024 | Z-Image Turbo | about 10 GB | 10–20 seconds |
+| Video up to 5 seconds | FastWan 2.2 5B | about 13 GB | 20–60 seconds |
+
+Models are downloaded at the press of a button when first needed, or in **Settings → Models**. The chat model leaves memory while drawing, so the next answer starts with a pause. Lighter versions are used on cards with less than 10 GB. On a Mac this needs Apple Silicon and has not been tested yet.
+
+![A picture in the chat](docs/screenshots/images.png)
+
+### Tools
+
+The model decides when to search the web, open a page, or read or write a file in the workspace folder. Each tool can be switched off with a button under the input. Running terminal commands is off by default.
+
+### Models
+
+- The list shows whether a model is local or an API model, what it suits and what it can do.
+- Once a day Efia looks for popular uncensored models on Hugging Face and picks a size for your hardware.
+- Installed models update themselves. Those unused for 30 days are deleted, except the default one. The period can be changed and deletion can be turned off.
+- Memory is freed when you switch to a chat with another model or close the app.
+- Any OpenAI-compatible server can be connected: OpenRouter, LM Studio, vLLM.
+
+| Choosing a model | Recommended models |
 |---|---|
-| ![Выбор модели](docs/screenshots/models.png) | ![Подборка моделей](docs/screenshots/catalog.png) |
+| ![Choosing a model](docs/screenshots/models.png) | ![Recommended models](docs/screenshots/catalog.png) |
 
-### Скиллы и MCP
+### Skills and MCP
 
-Скилл — это папка с инструкцией `SKILL.md` для типовой задачи, формат как у Claude. Модель подключает подходящий сама, или вы вызываете его через `/`. Скиллы можно создавать в приложении и импортировать из `.zip`.
+A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Skills can be created in the app or imported from a `.zip`.
 
-MCP-серверы добавляются в **Настройки → MCP** в том же формате, что у Claude Desktop. Пример сервера: [`examples/demo_mcp_server.py`](examples/demo_mcp_server.py).
+MCP servers are added in **Settings → MCP** in the same format as Claude Desktop. Example server: [`examples/demo_mcp_server.py`](examples/demo_mcp_server.py).
 
-![Скиллы через /](docs/screenshots/skills.png)
+![Skills via /](docs/screenshots/skills.png)
 
-### Оформление и языки
+### Appearance and languages
 
-Светлая и тёмная тема следуют за системной. Интерфейс на восьми языках: English, Русский, Українська, Español, Deutsch, Français, Português, 中文.
+The light and dark themes follow the system. The language is chosen on the first start (English by default) and can be changed with the button at the bottom left: English, Русский, Українська, Español, Deutsch, Français, Português, 中文.
 
-![Светлая тема](docs/screenshots/light.png)
+![Light theme](docs/screenshots/light.png)
 
-## Приватность
+## Privacy
 
-Чаты, настройки и ключ API хранятся в папке `data/` на вашем компьютере. Локальная модель никуда их не отправляет.
+Chats, settings and the API key are stored in the `data/` folder on your computer. A local model does not send them anywhere.
 
-В интернет уходит следующее:
+This is what goes to the internet:
 
-| Что | Кто видит | Можно скрыть IP |
+| What | Who sees it | Can your IP be hidden |
 |---|---|---|
-| Поиск, открытие страниц, подборка моделей | поисковик, сайты, Hugging Face | да, через Tor или прокси |
-| Скачивание и обновление моделей | Ollama, Hugging Face | нет, это делает Ollama |
-| Модели по API, если подключите | их владелец, вместе с текстом сообщений | нет |
-| MCP-серверы, если подключите | зависит от сервера | нет |
+| Web search, opening pages, the recommended models list | search engine, websites, Hugging Face | yes, with Tor or a proxy |
+| Downloading and updating models | Ollama, Hugging Face | no, Ollama does this |
+| Downloading Ollama and the picture and video models | GitHub, Hugging Face, ollama.com | no |
+| API models, if connected | their owner, including the message text | no |
+| MCP servers, if connected | depends on the server | no |
 
-**Tor встроен.** Включается в **Настройки → Подключение**, отдельно ставить ничего не нужно. Если провайдер его блокирует, Orin пробует мосты. Когда Tor не подключён, поиск выдаёт ошибку и не идёт с вашего адреса. Tor скрывает IP, но не содержание запроса: имя или адрес в тексте поиска всё равно вас выдадут.
+**Tor is built in.** Turn it on in **Settings → Connection**; nothing else has to be installed. If your provider blocks it, Efia tries bridges. While Tor is not connected, search returns an error instead of using your address. Tor hides your IP but not the content of a query: a name or address in the search text still gives you away.
 
-## Если что-то не работает
+## Troubleshooting
 
-- **Нет моделей в списке.** Проверьте, что Ollama запущена, и скачайте модель в **Настройки → Модели**.
-- **Новая модель не запускается.** Обновите Ollama: старая версия не знает новые форматы.
-- **Ответы очень медленные.** Модель не помещается в видеопамять. Возьмите ту, у которой в подборке указано «влезет в видеокарту».
-- **Поиск ничего не находит через Tor.** Часть поисковиков ограничивает адреса Tor. Повторите запрос или укажите свой SearXNG в настройках.
-- **Окно не открывается.** Запустите в браузере: `.\run.bat --browser` на Windows, `.venv/bin/python main.py --browser` на Mac. Ошибки записываются в `data/localmind.log`.
+- **No models in the list.** Start Ollama with the button on the first screen and download a model in **Settings → Models**.
+- **A new model does not start.** Update Ollama: an old version does not know new formats.
+- **Answers are very slow.** The model does not fit into video memory. Pick one marked as fitting your graphics card.
+- **Search finds nothing through Tor.** Some search engines limit Tor addresses. Try again or set your own SearXNG in the settings.
+- **The window does not open.** Run it in the browser: `.\run.bat --browser` on Windows, `.venv/bin/python main.py --browser` on a Mac. Errors are written to `data/localmind.log`.
 
-## Разработка
+## Development
 
-Python (FastAPI, pywebview) и обычные HTML/CSS/JS без сборки. Решения, правила и команды для проверки описаны в [CLAUDE.md](CLAUDE.md): его полезно прочитать и человеку, а Claude Code читает его сам.
+Python (FastAPI, pywebview) and plain HTML/CSS/JS with no build step. Decisions, rules and test commands are in [CLAUDE.md](CLAUDE.md) (in Russian), which Claude Code also reads by itself.
 
 ```
-main.py                 окно и запуск сервера
-app/server.py           API для интерфейса
-app/agent.py            цикл: модель → инструменты → снова модель
-app/providers.py        ответы из Ollama и OpenAI-совместимых API
-app/builtin_tools.py    поиск, страницы, файлы, команды
-app/models_manager.py   скачивание, обновление, удаление и выгрузка моделей
-app/catalog.py          подборка моделей с Hugging Face
-app/tor.py              встроенный Tor
-app/osinfo.py           память и видеокарта на разных системах
-app/skills.py           скиллы
-app/mcp_manager.py      MCP-серверы
-static/                 интерфейс и переводы
-data/                   ваши чаты и настройки, не попадают в git
+main.py                 window and server start
+app/server.py           API for the interface
+app/agent.py            the loop: model → tools → model again
+app/providers.py        answers from Ollama and OpenAI-compatible APIs
+app/builtin_tools.py    search, pages, files, commands
+app/models_manager.py   downloading, updating, deleting and unloading models
+app/catalog.py          recommended models from Hugging Face
+app/media.py            engine and models for pictures and video
+app/media_tools.py      the “draw” and “make a video” tools
+app/titles.py           chat names
+app/setup.py            installing and starting Ollama
+app/tor.py              built-in Tor
+app/osinfo.py           memory and graphics card on different systems
+app/skills.py           skills
+app/mcp_manager.py      MCP servers
+static/                 interface and translations
+data/                   your chats and settings, never in git
 ```

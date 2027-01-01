@@ -4,10 +4,9 @@ import re
 from . import providers
 
 RETITLE_AT = 4  # the talk may have moved on: name it once more after this many user messages
-PROMPT = ("Придумай короткое название для этого разговора: 2–5 слов, суть темы, а не пересказ вопроса. "
-          "Если просили картинку или видео, назови то, что на них, без слов «картинка», «видео», «генерация». "
-          "На том же языке, на котором пишет пользователь. С заглавной буквы, без кавычек, эмодзи и точки в конце. "
-          "На сам разговор не отвечай. Напиши только название.")
+PROMPT = ("Write a short title for this conversation: 2-5 words, the topic itself, not a retelling of the question. "
+          "If a picture or a video was asked for, name what it shows, without words like picture, image, video or generation. "
+          "Start with a capital letter; no quotes, emoji or final period. Do not answer the conversation. Write only the title.")
 
 
 def users(chat):
@@ -43,15 +42,17 @@ async def make(chat, s):
     talk = []
     for m in chat["messages"]:
         if m["role"] in ("user", "assistant") and (m.get("content") or "").strip():
-            who = "Пользователь" if m["role"] == "user" else "Ассистент"
+            who = "User" if m["role"] == "user" else "Assistant"
             talk.append(f"{who}: {m['content'].strip()[:400]}")
         elif m["role"] == "assistant" and m.get("tool_calls"):
             for tc in m["tool_calls"]:
                 if tc["function"]["name"] in ("generate_image", "generate_video"):
-                    talk.append("Ассистент создаёт: " + tc["function"]["arguments"][:200])
+                    talk.append("Assistant creates: " + tc["function"]["arguments"][:200])
+    last = next((m["content"].strip()[:200] for m in reversed(chat["messages"]) if m["role"] == "user" and (m.get("content") or "").strip()), "")
     talk = talk[:2] + talk[2:][-6:]
     msgs = [{"role": "system", "content": PROMPT},
-            {"role": "user", "content": "<разговор>\n" + "\n".join(talk) + "\n</разговор>\n\nНазвание:"}]
+            {"role": "user", "content": "<conversation>\n" + "\n".join(talk) + "\n</conversation>\n\n"
+             f"The title must be in the language of this message by the user: «{last}»\nTitle:"}]
     out = ""
     stream = providers.stream(msgs, [], {**s, "temperature": 0.2, "think": False})
     try:
