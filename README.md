@@ -5,6 +5,7 @@
   Searches the web, makes pictures and video, works with files, understands skills and MCP.</p>
   <p><sub>Efia comes from the Greek <i>ευφυΐα</i>, “intelligence”.</sub></p>
   <p>
+    <a href="#ask-your-agent-to-install-it">Install with an agent</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#features">Features</a> ·
     <a href="#privacy">Privacy</a> ·
@@ -16,6 +17,25 @@
 ![An answer with web search](docs/screenshots/chat.png)
 
 Models are run by [Ollama](https://ollama.com). Conversations stay on your computer, and no account or subscription is needed. API models can be connected too.
+
+## Ask your agent to install it
+
+Using Claude Code, Codex, Cursor or another agent that can run commands on your computer? Paste this and let it do the work:
+
+```text
+Install Efia, a desktop chat for local AI models, on this computer.
+
+1. Check the system: Windows 10/11 or macOS. Efia needs Git and Python 3.11 or newer, and on Windows also the Microsoft WebView2 runtime (Windows 11 already has it). If something is missing, tell me and ask before installing it (winget on Windows, Homebrew on macOS). Do this first: the install scripts ask questions in the terminal when something is missing.
+2. Clone https://github.com/sonaneir/Orin.git into my home folder. The app is called Efia, the repository is named Orin. If the folder is already there, run "git pull" in it instead and never delete its data/ folder.
+3. In that folder run the installer, without administrator rights:
+   Windows: powershell -ExecutionPolicy Bypass -File .\install_shortcuts.ps1
+   macOS: ./install_mac.sh
+4. If a step fails, read the error and the README.md in that folder, fix the cause and try again. Do not change anything else on my computer.
+5. Open Efia. Windows: run.bat in that folder. macOS: open ~/Applications/Efia.app
+6. Tell me briefly where it is installed and how to open it. Then remind me of the two steps inside the app: the button on the first screen installs Ollama if it is missing, and Settings -> Models has the models that fit my hardware.
+```
+
+Prefer to do it yourself? The steps are below.
 
 ## Installation
 
