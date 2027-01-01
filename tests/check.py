@@ -54,6 +54,7 @@ class FakeOllama(BaseHTTPRequestHandler):
         seen.append(body)
         if body["messages"][-1]["content"] == "wait":
             time.sleep(3)
+            return self._send({"message": {"content": "late"}}, {"done": True})  # stopped long ago: must not take an answer meant for a later check
         a = script.pop(0) if script else "ok"
         if isinstance(a, dict) and "error" in a:
             return self._send({"error": a["error"]})

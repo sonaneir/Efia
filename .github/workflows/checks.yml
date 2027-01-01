@@ -3,7 +3,7 @@ name: Checks
 on:
   pull_request:
   push:
-    branches: [main, release-1.2]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,6 @@ jobs:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    continue-on-error: ${{ github.ref == 'refs/heads/release-1.2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +66,7 @@ jobs:
           "$PY" tests/check_specs.py
       - name: Server checks
         run: |
-          "$PY" tests/check.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep -v '^ok' out.txt | tail -c 2000 | tr '\n' '|')"; exit 1; }
+          "$PY" tests/check.py > out.txt 2>&1 || { cat out.txt; echo "::error::$(grep '^FAIL\|Error' out.txt | tail -c 2000 | tr '\n' '|')"; exit 1; }
           cat out.txt
       - name: The window opens
         run: |
