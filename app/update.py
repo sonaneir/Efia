@@ -22,7 +22,8 @@ ZIP = os.environ.get("ORIN_UPDATE_ZIP") or "https://codeload.github.com/sonaneir
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 VERSION = (ROOT / "VERSION").read_text("utf-8").strip() if (ROOT / "VERSION").exists() else "0"
-state = {"version": VERSION, "latest": "", "status": "", "error": ""}  # status: "", "downloading", "restarting"
+TEST = os.environ.get("EFIA_TEST", "")  # a pull request opened by tests/try_pr.py: says so, and never updates itself
+state = {"version": VERSION + (f" · {TEST}" if TEST else ""), "latest": "", "status": "", "error": ""}  # status: "", "downloading", "restarting"
 restart = None  # set by main.py: closes the window or the server
 
 
@@ -34,7 +35,7 @@ def _num(v):
 
 
 def info():
-    return {**state, "available": _num(state["latest"]) > _num(VERSION)}
+    return {**state, "available": not TEST and _num(state["latest"]) > _num(VERSION)}
 
 
 async def check(s):
@@ -135,7 +136,7 @@ def _restore(backup):
 async def install(s, data: Path):
     """Downloads and applies the new version, then closes Efia; finish() opens it again."""
     from .chat.builtin_tools import proxy_of, tor_wait, web_client
-    if state["status"]:
+    if state["status"] or TEST:
         return
     state.update(status="downloading", error="")
     work = data / "update"

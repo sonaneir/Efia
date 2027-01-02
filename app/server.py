@@ -6,6 +6,7 @@ import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
+from html import escape
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -81,7 +82,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 def index():
     s = load_settings()  # written into the page: no flash of the wrong theme or of the hidden sidebar
     theme = s["theme"] if s["theme"] in ("light", "dark") else "system"
-    page = (STATIC / "index.html").read_text("utf-8").replace("{{theme}}", theme).replace("{{version}}", update.VERSION)
+    page = (STATIC / "index.html").read_text("utf-8").replace("{{theme}}", theme).replace("{{version}}", escape(update.state["version"]))
     return HTMLResponse(page.replace("{{sidebar}}", "" if s["sidebar"] else "no-side"))
 
 
