@@ -1,6 +1,6 @@
 # 0010. While Tor is not ready
 
-Status: accepted
+Status: done
 
 ## Problem
 
@@ -28,7 +28,7 @@ A proxy of your own: if it is down, the search still shows an error. The list of
 - [x] C5. A changed file is not used → check: "Tor: a changed file from GitHub is refused"
 - [x] C7. macOS accepts the signatures of Tor's programs → check: "Tor on a Mac has good signatures"
 - [x] C8. A Tor that does not start says so, with the reason → check: "Tor: a program that does not start is not downloaded again and again"
-- [ ] C6. Tor works on the author's MacBook → by hand: Settings → Tools, turn on Tor
+- [x] C6. Tor works on the author's MacBook → by hand: Settings → Tools, turn on Tor
 
 ## Plan
 
@@ -39,4 +39,4 @@ A proxy of your own: if it is down, the search still shows an error. The list of
 - [x] T1. The choice in the chat (C1, C2, C3)
 - [x] T2. The copy on GitHub (C4, C5)
 - [x] T4. The signature on a Mac (C7, C8)
-- [ ] T3. Try on the MacBook (C6)
+- [x] T3. Try on the MacBook (C6)
