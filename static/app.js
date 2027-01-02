@@ -1102,7 +1102,25 @@ function chooseLanguage() {
   d.oncancel = e => { if (first) { e.preventDefault(); setLanguage("en"); } };
   d.showModal(); d.querySelector(".on")?.focus();
 }
-$("#langBtn").onclick = () => streaming ? toast("Дождитесь конца ответа") : chooseLanguage();
+$("#langBtn").onclick = chooseLanguage;
+// A new language needs a new page. In the middle of an answer that would cut it off, so the page waits
+// until nothing can be lost: the answer, the queue, attached files and skills, an open window or field.
+let reloadTimer = null;
+function reloadPage(needed) {
+  clearInterval(reloadTimer);
+  if (!needed) return;
+  const go = () => {
+    sessionStorage.setItem("efia.keep", JSON.stringify({ chat: currentId, text: $("#input").value, model: $("#modelSelect").value, naming }));
+    location.reload();
+  };
+  if (!streaming) return go();
+  toast("Язык сменится, когда модель закончит");
+  reloadTimer = setInterval(() => {
+    if (streaming || queue.length || pending.length || attaching || pickedSkills.length
+      || document.querySelector("dialog[open], .u-edit, .chat-rename")) return;
+    clearInterval(reloadTimer); go();
+  }, 300);
+}
 
 $("#openSettings").onclick = () => {
   for (const el of dlg.querySelectorAll("[name]")) {
@@ -1535,7 +1553,12 @@ async function checkModelNotice() {
 }
 
 // ------------------------------------------------------------------ chat titles: the model names the chat right after the answer
+let naming = null;  // [chat, its title so far] while a new title is expected
 async function waitTitle(id, old) {
+  const me = naming = [id, old];
+  try { await lookForTitle(id, old); } finally { if (naming === me) naming = null; }
+}
+async function lookForTitle(id, old) {
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1000));
     if (streaming) return;
@@ -1714,8 +1737,13 @@ document.querySelectorAll(".grips i").forEach(g => g.onmousedown = e => {
   applyLangSetting(settings.language);
   if (!settings.language) chooseLanguage();
   renderToolBadges();
+  const keep = JSON.parse(sessionStorage.getItem("efia.keep") || "{}"); sessionStorage.removeItem("efia.keep");  // after a change of language
+  if (keep.text) { $("#input").value = keep.text; autosize(); }  // first: the rest may take seconds, and the person may be typing
   await loadModels();
   await loadChats();
+  if (keep.chat) await openChat(keep.chat);
+  if (modelInfo[keep.model]) { $("#modelSelect").value = keep.model; activateModel(keep.model); }
+  if (keep.naming) waitTitle(...keep.naming);
   $("#input").focus();
   refreshSkillList();
   setTimeout(checkModelNotice, 4000);

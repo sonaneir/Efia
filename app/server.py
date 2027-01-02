@@ -361,6 +361,8 @@ async def ollama_pull(req: Request):
 @app.post("/api/ollama/delete")
 async def ollama_delete(req: Request):
     name = (await req.json()).get("name", "")
+    if any(c.get("model") == name for c in open_chats.values()):
+        raise HTTPException(409, "Эта модель сейчас отвечает. Дождитесь конца ответа")
     s = load_settings()
     try:
         await models_manager.unload([name], s)

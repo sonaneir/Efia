@@ -510,11 +510,19 @@ def run(c, url, p, data):
     cmd = f'Start-Sleep 4; Set-Content "{mark}" x' if sys.platform == "win32" else f'sleep 4; echo x > "{mark}"'
     script.append({"tool": "run_command", "args": {"command": cmd}})
     cid = new()
-    threading.Timer(1.5, lambda: c.post(f"/api/chats/{cid}/stop")).start()
+    during = []
+
+    def meanwhile():  # the settings are open to the person while the model answers
+        during.append(c.post("/api/settings", json={"temperature": c.get("/api/settings").json()["temperature"]}).status_code)
+        during.append(c.post("/api/ollama/delete", json={"name": "blind:8b"}).status_code)
+        during.append(c.post("/api/ollama/delete", json={"name": "eyes:8b"}).status_code)
+        c.post(f"/api/chats/{cid}/stop")
+    threading.Timer(1.5, meanwhile).start()
     t = time.time()
     send(cid, content="slow")
     fast = time.time() - t < 4
     time.sleep(5)
+    check("during an answer settings are saved, and only the model that answers cannot be deleted", during == [200, 409, 200], during)
     check("stop also stops the command", fast and not mark.exists(), (fast, mark.exists()))
     # memory and processor in the header
     c.get("/api/system")
