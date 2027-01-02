@@ -6,7 +6,7 @@ import time
 import traceback
 import uuid
 
-from . import builtin_tools, memory, skills
+from . import builtin_tools, documents, memory, skills
 from ..config import load_settings
 from ..generate import media_tools
 from ..models import providers
@@ -33,6 +33,10 @@ def build_tools(s, chat, emit, before_media=None):
     if s.get("memory"):
         schemas.extend(memory.SCHEMAS)
         dispatch.update({n: (lambda f: lambda a: f(**a))(f) for n, f in memory.FUNCS.items()})
+    if documents.of(chat["messages"]):
+        schemas.extend(documents.SCHEMAS)
+        for name in ("read_document", "search_document"):
+            dispatch[name] = (lambda f: lambda a: f(chat, int(s["num_ctx"]), int(s["tool_result_max_chars"]), **a))(getattr(documents, name))
     for exposed, schema, server, tool in manager.tool_schemas():
         schemas.append(schema)
         dispatch[exposed] = (lambda srv, t: lambda a: srv.call(t, a))(server, tool)
@@ -195,20 +199,26 @@ def _tool_result(chat, emit, cid, name, res):
     emit({"type": "tool_end", "id": cid, "result": res["text"], **extra})
 
 
+def _for_model(chat, s):
+    """The messages of the chat as the model gets them."""
+    msgs = [m for m in chat["messages"] if not _blank(m)]
+    return documents.expand(memory.language(msgs, always=bool(documents.of(msgs)), notes=s.get("memory")))
+
+
 def opening(chat, s):
     """What the model has to read before the next question: kept the same as in run_turn."""
     chat = chat or {"messages": []}
-    msgs = [{"role": "system", "content": system_prompt(s, chat)}] + [m for m in chat["messages"] if not _blank(m)]
-    if s.get("memory"):
-        msgs = memory.language(msgs)
+    msgs = [{"role": "system", "content": system_prompt(s, chat)}] + _for_model(chat, s)
     return providers._to_ollama(msgs), build_tools(s, chat, lambda e: None)[0]
 
 
 async def run_turn(chat, s, emit, cancel, before_media=None):
     """Mutates chat['messages'] in place. emit(dict) sends an event to the UI."""
-    schemas, dispatch = build_tools(s, chat, emit, before_media)
     from ..models import models_manager
     s = {**s, "num_ctx": await models_manager.fit_ctx(s["model"], s)}
+    schemas, dispatch = build_tools(s, chat, emit, before_media)
+    if docs := documents.fit(chat, s["num_ctx"]):
+        emit({"type": "documents", "documents": docs})  # the page shows how much was read
     local = not s["model"].startswith(providers.API_PREFIX)
     # one page must not fill a small context: a third of it at most
     limit = min(int(s["tool_result_max_chars"]), int(s["num_ctx"] * 1.3)) if local else int(s["tool_result_max_chars"])
@@ -218,9 +228,7 @@ async def run_turn(chat, s, emit, cancel, before_media=None):
     for rnd in range(rounds):
         final = wrap_up or rnd == rounds - 1
         sysmsg = system_prompt(s, chat) + ("\n\n" + WRAP_UP if final else "")
-        msgs = [{"role": "system", "content": sysmsg}] + [m for m in chat["messages"] if not _blank(m)]
-        if s.get("memory"):
-            msgs = memory.language(msgs)
+        msgs = [{"role": "system", "content": sysmsg}] + _for_model(chat, s)
         a = {"role": "assistant", "content": "", "tool_calls": []}
         chat["messages"].append(a)
         emit({"type": "assistant_start"})

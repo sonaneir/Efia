@@ -82,6 +82,17 @@ cd Efia
 <p>The model can read and write files in one folder, the workspace. Choose it in <b>Settings → Tools</b>. Other folders are closed until you allow them there. Try: “Create notes.md with a one-month Python study plan”.</p>
 <p><b>Commands</b> lets the model run terminal commands. It is off by default: a command can change anything on your computer, so turn it on only when you need it.</p></section>
 
+<section id="documents"><h2>Documents</h2>
+<p>Drop a PDF, a Word file (<code>.docx</code>) or a text file into the window, paste it, or press <b>+</b>, then ask about it: “what penalty does this contract set, and on which page?”</p>
+<ul>
+<li>The text is taken out on your computer. A local model sends it nowhere; a model by API gets it together with your question.</li>
+<li>A long document does not fit at once. The chat says how much was read, for example “pages 1–16 of 100 read”, and the model searches and reads the rest when your question needs it. For a summary of a whole book, ask chapter by chapter.</li>
+<li>Scanned pages have no text, so they go as pictures, up to 16 of them. This needs a model marked “sees images”.</li>
+<li>The document stays with its chat and is deleted together with it.</li>
+<li>Not read yet: Excel, PowerPoint, the old <code>.doc</code>, and pictures inside Word files.</li>
+</ul>
+<figure><img loading="lazy" src="screenshots/document-light.png" alt="A question about a lease in PDF, answered with page numbers"></figure></section>
+
 <section id="see"><h2>Pictures and video as input</h2>
 <p>Drop files into the window, paste them, or press <b>+</b>. This needs a model marked “sees images”. If yours cannot see, Efia tells you before sending and offers another.</p>
 <p>A video becomes up to 16 frames with their times. The model sees what happens but does not hear the sound.</p></section>

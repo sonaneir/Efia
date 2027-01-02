@@ -37,3 +37,4 @@ A spec can be its own pull request, which is best for large ideas: it is cheaper
 | 0010 | [While Tor is not ready](0010-while-tor-is-not-ready.md) | done |
 | 0011 | [Memory](0011-memory.md) | accepted |
 | 0012 | [Skills: official ones, drafts and updates](0012-skills-update.md) | done |
+| 0013 | [Documents in the chat](0013-documents.md) | accepted |

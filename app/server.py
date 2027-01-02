@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 
 from . import update
-from .chat import agent, mcp_manager, memory, skills, titles
+from .chat import agent, documents, mcp_manager, memory, skills, titles
 from .generate import media, media_tools
 from .models import catalog, engine, models_manager, providers
 from .system import setup, sysmon, tor
@@ -30,6 +30,7 @@ models_manager.opening = agent.opening
 @asynccontextmanager
 async def lifespan(app):
     skills.settle()
+    documents.sweep()
     asyncio.create_task(manager.reload())
     models_manager.busy = lambda: bool(running)
     asyncio.create_task(models_manager.maintenance_loop())
@@ -662,6 +663,9 @@ def export_chat(cid: str):
             lines += [f"## {you}", "", m.get("content") or "", ""]
             seen = [v["name"] for v in m.get("videos") or []]
             pics = len(m.get("images") or []) - sum(len(v["times"]) for v in m.get("videos") or [])
+            docs = m.get("documents") or []
+            pics -= sum(len(d["shown"]) for d in docs)
+            seen += [d["name"] for d in docs]
             if seen or pics:
                 lines += ["*[" + ", ".join(seen + ([f"{pics} image(s)"] if pics else [])) + "]*", ""]
         elif m.get("media"):
@@ -728,7 +732,9 @@ async def del_chat(cid: str):  # async: an asyncio.Event may only be set from th
     if cid in running:
         running[cid].set()
     try:
-        media_tools.delete_files(_load(cid)["messages"])
+        msgs = _load(cid)["messages"]
+        media_tools.delete_files(msgs)
+        documents.delete(msgs)
     except Exception:
         pass
     _path(cid).unlink(missing_ok=True)
@@ -762,6 +768,45 @@ def without_tor(cid: str):
     return {"ok": True}
 
 
+@app.post("/api/documents")
+async def add_document(req: Request, name: str = ""):
+    """A document is attached: its text is taken out here, the message later names it by id."""
+    documents.NEW.mkdir(parents=True, exist_ok=True)
+    path, size = documents.NEW / f"{uuid.uuid4().hex}.part", 0
+    try:
+        with open(path, "wb") as f:
+            async for chunk in req.stream():
+                size += len(chunk)
+                if size > documents.MAX_FILE:
+                    raise documents.Refused("big")
+                f.write(chunk)
+        task = asyncio.ensure_future(documents.add(name, path))
+        while not (await asyncio.wait({task}, timeout=0.5))[0]:
+            if await req.is_disconnected():  # the person has taken the file away
+                task.cancel()
+        return await task
+    except documents.Refused as e:
+        raise HTTPException(400, documents.WHY[str(e)])
+    except asyncio.CancelledError:
+        raise HTTPException(400, "cancelled")
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@app.get("/api/documents/{doc_id}/{page}.png")
+def document_scan(doc_id: str, page: int):
+    p = documents.scan(doc_id, page)
+    if not p:
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+@app.delete("/api/documents/{doc_id}")
+def discard_document(doc_id: str):
+    documents.discard(doc_id)
+    return {"ok": True}
+
+
 @app.post("/api/chats/{cid}/send")
 async def send(cid: str, req: Request):
     global title_task
@@ -783,7 +828,9 @@ async def send(cid: str, req: Request):
         # the user edited their k-th message: the chat continues from there, later messages are dropped
         users = [i for i, m in enumerate(chat["messages"]) if m["role"] == "user"]
         if 0 <= body["edit_user"] < len(users):
-            media_tools.delete_files(chat["messages"][users[body["edit_user"]]:])
+            gone = chat["messages"][users[body["edit_user"]]:]
+            media_tools.delete_files(gone)
+            documents.delete(gone, keep=[d.get("id") for d in body.get("documents") or []])
             del chat["messages"][users[body["edit_user"]]:]
     if direct:
         pass
@@ -799,6 +846,7 @@ async def send(cid: str, req: Request):
         while end + 1 < len(msgs) and (msgs[end].get("tool_calls") or [{}])[0].get("id", "").startswith("call_skill_"):
             end += 2
         media_tools.delete_files(msgs[end:])
+        documents.delete(msgs[end:])
         del msgs[end:]
     else:
         msg = {"role": "user", "content": body.get("content", "")}
@@ -806,6 +854,8 @@ async def send(cid: str, req: Request):
             msg["images"] = body["images"]
             if body.get("videos"):  # [{name, duration, start, times}]: which of the images are frames of a video
                 msg["videos"] = body["videos"]
+        if docs := documents.attach(body.get("documents"), len(msg.get("images") or [])):
+            msg["documents"] = docs
         chat["messages"].append(msg)
         # skills the user called with /name (or named): load them up front, like Claude does,
         # recorded as a normal use_skill step so the chat shows it and the model sees it
@@ -820,7 +870,7 @@ async def send(cid: str, req: Request):
             chat["messages"].append({"role": "tool", "tool_call_id": cid_, "name": "use_skill",
                                      "content": skills.get_skill(name)})
     if chat.get("title") in ("", "Новый чат") and chat["messages"]:
-        chat["title"] = titles.fallback(chat["messages"][0].get("content", "")) or "Новый чат"
+        chat["title"] = titles.fallback(chat["messages"][0].get("content") or next((d["name"] for d in documents.of(chat["messages"][:1])), "")) or "Новый чат"
     chat["model"] = s["model"]
     _save(chat)
     if not s["model"].startswith(providers.API_PREFIX):

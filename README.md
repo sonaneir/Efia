@@ -37,7 +37,7 @@ It is for people who want a private assistant, want to use the hardware they alr
     <td width="33%" valign="top"><b>Connects to MCP servers</b><br><sub>Gives the model new tools. Servers made for Claude work too.</sub></td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>Works with files</b><br><sub>Reads and writes files in a folder you choose.</sub></td>
+    <td width="33%" valign="top"><b>Reads your documents</b><br><sub>Drop in a PDF or a Word file and ask about it. The model names the page it took the answer from.</sub></td>
     <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, Efia asks before searching without it.</sub></td>
     <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
   </tr>
@@ -130,6 +130,12 @@ The version is at the bottom left. When there is a newer one, **Update to …** 
 </table>
 
 The theme is light, dark or the same as in the system. The sidebar hides with `Ctrl+B`. The interface speaks English, Русский, Українська, Español, Deutsch, Français, Português and 中文.
+
+### Documents
+
+Drop in a PDF, a Word file (`.docx`) or a text file and ask about it. The text is taken out on your computer. If a document is too long for the model's context, the chat says how many pages were read, and the model searches and reads the rest when a question needs it. Scanned pages go as pictures to a model marked “sees images”.
+
+<img src="docs/screenshots/document.png" alt="A question about a lease in PDF, answered with page numbers">
 
 ### Pictures and video as input
 
@@ -288,6 +294,8 @@ app/
     skills.py               skills
     official-skills/        skills that come with Efia
     memory.py               notes about the person between chats
+    documents.py            PDF, Word and text files in the chat
+    pdf_worker.py           reads one PDF in a process of its own
     mcp_manager.py          MCP servers
     titles.py               chat names
   models/                 language models
