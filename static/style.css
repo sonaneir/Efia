@@ -322,6 +322,14 @@ details.tool > summary { padding: 4px 0; }
 .thumb-video { position: relative; display: inline-block; line-height: 0; }
 .thumb-video img { max-height: 140px; border-radius: 8px; border: 1px solid var(--line); }
 img.thumb { cursor: zoom-in; }
+.doc { display: flex; align-items: center; gap: 9px; max-width: 280px; padding: 8px 12px 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); text-align: left; }
+.doc svg { flex: none; color: var(--text2); }
+.doc > span:not(.live-spin) { min-width: 0; }
+.doc b, .doc small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc b { font-weight: 500; font-size: 13px; }
+.doc small { color: var(--text2); font-size: 12px; }
+.docs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.docs[hidden] { display: none; }
 #visionHint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 8px; font-size: 12.5px; color: var(--text2); }
 #visionHint[hidden] { display: none; }
 #dropZone { position: fixed; inset: 0; z-index: 90; display: none; place-items: center; background: color-mix(in srgb, var(--surface) 82%, transparent); pointer-events: none; }

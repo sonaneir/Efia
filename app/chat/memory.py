@@ -160,11 +160,12 @@ def _language(text):
     return max(score, key=score.get) if first > second else ""
 
 
-def language(msgs):
+def language(msgs, always=False, notes=True):
     """Names the language of every question. With notes about the person in another language, or only a name from there,
     a model answered English questions in Russian in up to three cases out of four; told the language by name, never.
+    The same with a long document in another language (always).
     Every question gets it, not only the last: the chat the model has already read must stay the same."""
-    if not items():
+    if not always and not (notes and items()):
         return msgs
     return [{**m, "content": f"{m['content']}\n\n[Reply in {lang}, unless this message asks for another language.]"}
             if m["role"] == "user" and (lang := _language(str(m.get("content") or ""))) else m for m in msgs]

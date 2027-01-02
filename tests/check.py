@@ -145,6 +145,34 @@ def zip_of(files):
     return base64.b64encode(b.getvalue()).decode()
 
 
+def pdf(pages):
+    """A PDF made by hand: a text is a page with this text, None is a scanned page (one picture)."""
+    objs, kids = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                  "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n\x10\x40\x80\x20\nendstream"], []
+    for text in pages:
+        lines = [text[i:i + 90] for i in range(0, len(text or ""), 90)]
+        draw = "q 500 0 0 700 50 50 cm /I Do Q" if text is None else "BT /F 10 Tf 12 TL 40 780 Td " + " ".join(f"({x}) Tj T*" for x in lines) + " ET"
+        objs.append(f"<< /Length {len(draw)} >>\nstream\n{draw}\nendstream")
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {len(objs)} 0 R /Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R >> >> >>")
+        kids.append(f"{len(objs)} 0 R")
+    objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    out, at = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        at.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{x:010d} 00000 n \n" for x in at)
+    return (out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF").encode("latin-1")
+
+
+def docx(body):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                   + body + "</w:body></w:document>")
+    return b.getvalue()
+
+
 def main():
     fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
     threading.Thread(target=fake.serve_forever, daemon=True).start()
@@ -211,6 +239,71 @@ def run(c, url, p, data):
     send(cid, content="wait")
     check("deleting a chat stops its answer for good", time.time() - t < 2.5 and c.get(f"/api/chats/{cid}").status_code == 404, time.time() - t)
     check("settings: empty numbers", (lambda s: s["num_ctx"] == 32768 and s["max_tool_rounds"] == 20)(c.post("/api/settings", json={"num_ctx": 0, "max_tool_rounds": 0}).json()))
+
+    # ---- documents
+    def put(name, data):
+        return c.post("/api/documents", params={"name": name}, content=data)
+
+    def given():  # the last question as the model got it
+        return [m for m in seen[-1]["messages"] if m["role"] == "user"][-1]
+
+    docs = data / "documents"
+    cid = new()
+    para = "<w:p><w:r><w:t>{}</w:t></w:r></w:p>"
+    d = put("contract.pdf", pdf(["The rent is 950 euros", "The notice period is two months"])).json()
+    w = put("Лист.docx", docx('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Договір</w:t></w:r></w:p>' + para.format("Строк: 12 місяців")
+            + "<w:p><w:r><w:delText>deleted words</w:delText></w:r></w:p><w:tbl><w:tr><w:tc>" + para.format("Price") + "</w:tc><w:tc>" + para.format("70")
+            + "</w:tc></w:tr></w:tbl>")).json()
+    x = put("old.txt", "Привет из старого файла".encode("cp1251")).json()
+    ev = send(cid, content="What is the notice period?", documents=[{"id": i["id"]} for i in (d, w, x)])
+    m, kept = given(), chat(cid)["messages"][0]["documents"]
+    check("a document reaches the model", d["count"] == 2 and "--- Page 2 ---\nThe notice period is two months" in m["content"]
+          and "# Договір\nСтрок: 12 місяців" in m["content"] and "| Price | 70 |" in m["content"] and "deleted words" not in m["content"]
+          and "Привет из старого файла" in m["content"] and "What is the notice period?" in m["content"], m)
+    check("the question stays as it was written", chat(cid)["messages"][0]["content"] == "What is the notice period?")
+    check("the page is told how much was read", [i["given"] for i in kept] == [2, 1, 1] and any(e["type"] == "documents" for e in ev), kept)
+    send(cid, content="And the rent?")
+    first = [i for i in seen[-1]["messages"] if i["role"] == "user"][0]["content"]
+    check("the document stays in the chat, word for word the same", first == m["content"])
+
+    cid2 = new()
+    long = put("long.pdf", pdf([f"Chapter {n}. " + "All about the sea and its tides. " * 90 + ("The password of the lighthouse is heron. " if n == 77 else "")
+                                for n in range(1, 101)])).json()
+    script.extend([{"tool": "search_document", "args": {"query": "lighthouse"}}, {"tool": "read_document", "args": {"page": 77}}, "heron"])
+    send(cid2, content="Which word opens the lighthouse?", documents=[{"id": long["id"]}])
+    k, got = chat(cid2)["messages"][0]["documents"][0], [i for i in seen[-1]["messages"] if i["role"] == "tool"]
+    text = given()["content"]
+    check("a long document fits the context", 5 < k["given"] < 60 and len(text) < 32768 / 2 * 4.5 and f"only pages 1-{k['given']} of 100 are given here" in text
+          and f"--- Page {k['given'] + 1} ---" not in text, (k, len(text)))
+    check("the model reads the rest of a document", "--- Page 77 ---" in got[0]["content"] and "lighthouse is heron" in got[0]["content"]
+          and "Chapter 77." in got[1]["content"] and "continue from" in got[1]["content"], got)
+    check("tools for documents only where there are documents", any(i["function"]["name"] == "read_document" for i in seen[-1]["tools"]))
+    send(new(), content="hi")
+    check("no document tools without documents", all(i["function"]["name"] != "read_document" for i in seen[-1]["tools"]))
+
+    cid3 = new()
+    s = put("scan.pdf", pdf([None, "A typed page with enough letters", None])).json()
+    pic = c.get(f"/api/documents/{s['id']}/3.png")
+    send(cid3, content="what is on it", images=[PIC, PIC, PIC], documents=[{"id": s["id"], "start": 1, "shown": [1, 3]}], model="eyes:8b")
+    m = given()
+    check("scanned pages go as pictures", s["scans"] == [1, 3] and pic.content[:8] == b"\x89PNG\r\n\x1a\n" and len(m["images"]) == 3
+          and "Scanned pages 1, 3 are images 2-3" in m["content"] and "(no text: a scanned page)" in m["content"], (s, m["content"]))
+    check("nothing is left of a sent file but its text", not list((docs / "new").glob("*")), list((docs / "new").glob("*")))
+
+    bad = {"locked.docx": (b"\xd0\xcf\x11\xe0" + b"x" * 600, "парол"), "old.doc": (b"\xd0\xcf\x11\xe0" + b"x" * 600, ".docx или PDF"),
+           "broken.pdf": (b"%PDF-1.4 nothing here", "повреждён"), "broken.docx": (b"PK\x03\x04 nothing", "повреждён"), "empty.txt": (b"", "нет текста"),
+           "blank.pdf": (pdf([""]), "нет текста"), "a.exe": (b"MZ\0\0" * 100, "Можно прикрепить"), "t.xlsx": (base64.b64decode(zip_of({"xl/workbook.xml": "<a/>"})), "Можно прикрепить")}
+    wrong = {n: r.text for n, (b, why) in bad.items() if (r := put(n, b)).status_code != 400 or why not in r.json()["detail"]}
+    check("a bad document is refused with the reason", not wrong and not list((docs / "new").glob("*")), wrong)
+
+    gone = put("gone.txt", b"taken away")
+    c.delete(f"/api/documents/{gone.json()['id']}")
+    send(cid, content="again", edit_user=0, documents=[{"id": d["id"]}])
+    check("editing keeps what is still attached", (docs / f"{d['id']}.json").exists() and not (docs / f"{w['id']}.json").exists()
+          and "950 euros" in given()["content"])
+    for i in (cid, cid2, cid3):
+        c.delete(f"/api/chats/{i}")
+    check("a document is deleted with its chat", not list(docs.glob("*.json")) and not list((docs / "new").glob("*")), list(docs.rglob("*")))
 
     # ---- pictures and video
     cid = new()

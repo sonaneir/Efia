@@ -278,13 +278,26 @@ function toast(text, kind = "") {
 function userEl(m) {
   const d = document.createElement("div"); d.className = "msg user"; d.msg = m;
   d.dataset.raw = m.content || "";
-  const videos = m.videos || [], frame = i => videos.some(v => i >= v.start && i < v.start + v.times.length);
+  const videos = m.videos || [], docs = m.documents || [];
+  const frame = i => videos.some(v => i >= v.start && i < v.start + v.times.length) || docs.some(x => i >= x.start && i < x.start + x.shown.length);
   d.innerHTML = (m.images || []).map((src, i) => frame(i) ? "" : `<img class="thumb" src="${src}" title="Открыть крупно">`).join("") +
     videos.map(v => `<span class="thumb-video" title="${escapeHtml(v.name)}"><img src="${m.images[v.start]}"><i>▶ ${fmtClock(v.duration)}</i></span>`).join("") +
+    `<div class="docs" ${docs.length ? "" : "hidden"}>${docs.map(docEl).join("")}</div>` +
     `<div class="bubble" ${m.content ? "" : "hidden"}>${escapeHtml(m.content || "")}</div>` +
     `<div class="u-actions"><button class="ghost small" data-u="copy">Копировать</button><button class="ghost small" data-u="edit">Изменить</button></div>`;
   return d;
 }
+// a document: its name and how much of it the model got with the question
+const DOC_ICON = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 3h8.5L19 7.5V21H6z M14.5 3v4.5H19 M9 12h7M9 15.5h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const docBytes = b => b >= 1e6 ? `${(b / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(b / 1e3))} КБ`;
+const docSize = d => d.kind === "pdf" ? `страниц: ${d.count}` : docBytes(d.size);
+function docRead(d) {
+  if (!(d.given < d.count)) return docSize(d);
+  if (d.given == null) return docSize(d);
+  if (!d.given) return "Читает по частям";
+  return d.kind === "pdf" ? `прочитаны страницы 1–${d.given} из ${d.count}` : `прочитано ${Math.max(1, Math.round(100 * d.given / d.count))}% текста`;
+}
+const docEl = d => `<span class="doc" title="${escapeHtml(d.name)}">${DOC_ICON}<span><b>${escapeHtml(d.name)}</b><small>${docRead(d)}</small></span></span>`;
 const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 $("#messages").addEventListener("click", e => { if (e.target.matches("img.thumb")) { $("#viewer img").src = e.target.src; $("#viewer").showModal(); } });
 // edit a sent message, like in Claude: the chat continues from the edited message
@@ -306,7 +319,7 @@ $("#messages").addEventListener("click", e => {
     const text = ta.value.trim(); if (!text) return;
     const k = [...document.querySelectorAll("#messages .msg.user")].indexOf(msg);
     let n = msg; while (n) { const next = n.nextElementSibling; n.remove(); n = next; }  // this message and everything after it
-    send(text, false, { editUser: k, images: msg.msg.images, videos: msg.msg.videos });  // what was attached stays
+    send(text, false, { editUser: k, images: msg.msg.images, videos: msg.msg.videos, documents: msg.msg.documents });  // what was attached stays
   };
   box.onclick = ev => { const a = ev.target.dataset.e; if (a === "cancel") close(); if (a === "save") save(); };
   ta.onkeydown = ev => {
@@ -349,6 +362,7 @@ function addThinking(block, text, open) {
 }
 const STEP_LABELS = {
   web_search: "Поиск в интернете", fetch_url: "Открыта страница", list_dir: "Просмотр папки", read_file: "Прочитан файл",
+  read_document: "Прочитан документ", search_document: "Поиск в документе",
   write_file: "Записан файл", run_command: "Команда", use_skill: "Скилл",
   remember: "Память", forget: "Память", propose_skill: "Черновик скилла",
   generate_image: "Картинка", generate_video: "Видео", generate_speech: "Озвучка", generate_sound: "Звук",
@@ -358,7 +372,7 @@ const SKILL_ICON = '<svg class="skill-ico" viewBox="0 0 16 16" width="14" height
 function addToolCard(block, name, args) {
   const d = document.createElement("details"); d.className = "tool running" + (name === "use_skill" ? " skill-step" : "");
   d.call = { name, args };
-  const brief = args.query || args.url || args.path || args.command || args.name || args.prompt || "";
+  const brief = args.query || args.url || args.path || args.command || args.name || args.prompt || (args.page ? `${args.page}` : "");
   d.innerHTML = `<summary>${name === "use_skill" ? SKILL_ICON : '<span class="dot"></span>'}<b>${escapeHtml(stepLabel(name))}</b> <span class="brief">${escapeHtml(String(brief).slice(0, 90))}</span></summary>
     <div class="label">Аргументы</div><pre>${escapeHtml(JSON.stringify(args, null, 2))}</pre>
     <div class="label">Результат</div><pre class="result">…</pre>`;
@@ -487,8 +501,8 @@ async function send(content, regenerate = false, opts = {}) {
     try { currentId = (await api("/api/chats", { method: "POST" })).id; }
     catch (e) { setStreaming(false); toast(String(e.message || e), "err"); return; }
   }
-  const images = opts.images || [], videos = opts.videos || [];
-  if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images, videos })); scrollDown(true); }
+  const images = opts.images || [], videos = opts.videos || [], documents = opts.documents || [];
+  if (!regenerate && !opts.direct) { $("#empty")?.remove(); $("#messages").append(userEl({ content, images, videos, documents })); scrollDown(true); }
 
   let seconds = null, tps = null, by = model;
   let block = newAssistantBlock(), thinking = null, text = null, cards = {}, renderTimer = null, torCard = null;
@@ -499,7 +513,7 @@ async function send(content, regenerate = false, opts = {}) {
   try {
     const r = await fetch(`/api/chats/${currentId}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, images, videos, model, regenerate, regenerate_user: opts.regenUser, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
+      body: JSON.stringify({ content, images, videos, documents, model, regenerate, regenerate_user: opts.regenUser, skills: opts.skills || [], edit_user: opts.editUser, direct: opts.direct }),
     });
     if (!r.ok) throw new Error(errorText(await r.text()));
     loadChats();  // the chat is saved by now: show it in the list at once, not after the answer
@@ -531,6 +545,11 @@ async function send(content, regenerate = false, opts = {}) {
             if (text) { flush(); text = null; }
             cards[ev.id] = addToolCard(block, ev.name, ev.args); scrollDown(); break;
           case "tool_end": finishToolCard(cards[ev.id], ev.result); addNote(block, ev, ev.id, cards[ev.id]); addMedia(block, ev, cards[ev.id].call); scrollDown(); break;
+          case "documents": {
+            const u = [...document.querySelectorAll("#messages .msg.user")].pop();
+            if (u) { u.msg.documents = ev.documents; u.querySelector(".docs").innerHTML = ev.documents.map(docEl).join(""); }
+            break;
+          }
           case "tor": torCard = askTor(block, ev, torCard); scrollDown(); break;
           case "error": addError(block, ev.text); break;
           case "done": seconds = ev.seconds; tps = ev.tps; by = ev.model || model; if (ev.title_pending) waitTitle(currentId, ev.title); break;
@@ -558,6 +577,7 @@ const fmtSecs = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} м�
 const PHASE = {
   thinking: "Думает", loading: "Загружает модель в память", writing: "Пишет",
   tor: "Ждёт Tor", web_search: "Ищет в интернете", fetch_url: "Читает страницу", use_skill: "Читает скилл",
+  read_document: "Читает документ", search_document: "Ищет в документе",
   read_file: "Читает файл", list_dir: "Смотрит папку", write_file: "Сохраняет файл", run_command: "Выполняет команду",
   remember: "Запоминает", forget: "Забывает", propose_skill: "Готовит скилл",
   generate_image: "Рисует", generate_video: "Создаёт видео", generate_speech: "Озвучивает", generate_sound: "Создаёт звук",
@@ -665,11 +685,13 @@ $("#composer").addEventListener("submit", e => {
   const v = $("#input").value.trim();
   if (attaching) return toast("Подождите, файл ещё готовится");
   if (!v && !pending.length) return;
-  const item = { content: v, images: [], videos: [], skills: pickedSkills.splice(0) };
+  const item = { content: v, images: [], videos: [], documents: [], skills: pickedSkills.splice(0) };
   for (const p of pending) {
+    if (p.doc) item.documents.push({ ...p.doc, start: item.images.length, shown: p.doc.scans });
     if (p.times) item.videos.push({ name: p.name, duration: p.duration, start: item.images.length, times: p.times });
     item.images.push(...(p.frames || [p.src]));
   }
+  if (item.images.length > MAX_PICTURES) return toast("Слишком много картинок и сканов для одного вопроса: отправьте их по частям", "err");
   pending = []; renderAttachments(); renderSkillChips();
   $("#input").value = ""; autosize();
   if (streaming) { queue.push(item); renderQueue(); return; }  // like Claude: it waits its turn
@@ -680,13 +702,14 @@ $("#composer").addEventListener("submit", e => {
 let queue = [];
 function renderQueue() {
   $("#queue").innerHTML = queue.map((q, i) => `
-    <div class="q-item"><span class="q-label">В очереди</span><span class="q-text">${escapeHtml(q.content || (q.videos?.length ? "(видео)" : "(картинка)"))}</span>
+    <div class="q-item"><span class="q-label">В очереди</span><span class="q-text">${escapeHtml(q.content || (q.documents?.length ? q.documents[0].name : q.videos?.length ? "(видео)" : "(картинка)"))}</span>
       <button type="button" class="ghost small" data-q="now" data-i="${i}" title="Остановить текущий ответ и отправить это">Отправить сейчас</button>
       <button type="button" class="q-x" data-q="del" data-i="${i}" title="Убрать из очереди">×</button></div>`).join("");
 }
 $("#queue").onclick = e => {
   const b = e.target.closest("[data-q]"); if (!b) return;
   const [item] = queue.splice(+b.dataset.i, 1);
+  if (b.dataset.q === "del") item.documents?.forEach(dropDocument);
   if (b.dataset.q === "now") { queue.unshift(item); if (currentId) api(`/api/chats/${currentId}/stop`, { method: "POST" }); }
   renderQueue();
 };
@@ -702,7 +725,7 @@ const autosize = () => { const t = $("#input"); t.style.height = "auto"; t.style
 $("#input").addEventListener("input", autosize);
 
 // ------------------------------------------------------------------ attachments: button, paste, drag and drop
-const MAX_SIDE = 1568, FRAME_SIDE = 640, MAX_FRAMES = 16;  // larger pictures only cost time and context
+const MAX_SIDE = 1568, FRAME_SIDE = 640, MAX_FRAMES = 16, MAX_PICTURES = 48;  // larger pictures only cost time and context
 let attaching = 0;
 function shrink(el, w, h, side, type = "image/jpeg") {
   const k = Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
@@ -740,10 +763,35 @@ async function readVideo(url, f) {
   v.removeAttribute("src"); v.load();
   return { name: f.name, duration: +duration.toFixed(1), frames, times, src: frames[0] };
 }
+// PDF, Word, text: Efia takes the text out on this computer; scanned pages come back as pictures
+async function readDocument(f, ctl) {
+  const r = await fetch("/api/documents?name=" + encodeURIComponent(f.name), { method: "POST", body: f, signal: ctl.signal });
+  if (!r.ok) throw new Error(errorText(await r.text()));
+  const doc = await r.json(), frames = [];
+  for (const n of doc.scans) {
+    const img = new Image(), ready = once(img, "load"); img.src = `/api/documents/${doc.id}/${n}.png`; await ready;
+    if (ctl.signal.aborted) { dropDocument(doc); throw new Error("aborted"); }
+    frames.push(shrink(img, img.naturalWidth, img.naturalHeight, MAX_SIDE));
+  }
+  return { name: f.name, doc, frames };
+}
+const dropDocument = d => api(`/api/documents/${d.id}`, { method: "DELETE" }).catch(() => {});
+async function attachDocument(f) {
+  if (f.size > 100 * 2 ** 20) return toast(`${f.name}: ${tr("Файл больше 100 МБ")}`, "err");
+  const wait = { name: f.name, reading: true, ctl: new AbortController() };
+  pending.push(wait); attaching++; renderAttachments();
+  try {
+    const got = await readDocument(f, wait.ctl), i = pending.indexOf(wait);
+    if (i < 0) dropDocument(got.doc); else pending[i] = got;
+  } catch (e) {
+    const i = pending.indexOf(wait);
+    if (i >= 0) { pending.splice(i, 1); toast(`${f.name}: ${tr(e.message)}`, "err"); }  // not when the person took it away
+  } finally { attaching--; renderAttachments(); }
+}
 async function attachFiles(files) {
   for (const f of files) {
     const video = f.type.startsWith("video/") || /\.(mkv|mov|avi|m4v)$/i.test(f.name);
-    if (!video && !f.type.startsWith("image/")) { toast("Можно прикрепить картинки и видео", "err"); continue; }
+    if (!video && !f.type.startsWith("image/")) { attachDocument(f); continue; }  // several are read at once
     const url = URL.createObjectURL(f);
     attaching++; renderAttachments();
     try { pending.push(await (video ? readVideo : readImage)(url, f)); }
@@ -764,16 +812,18 @@ window.addEventListener("drop", e => {
   else if (!$("[data-pane=skills]").hidden) files.forEach(importSkill);
 });
 function renderAttachments() {
-  $("#attachments").innerHTML = pending.map((p, i) => `<span class="att" title="${escapeHtml(p.name || "")}"><img src="${p.src}">${p.times ? `<i>▶ ${fmtClock(p.duration)}</i>` : ""}<button type="button" data-i="${i}" title="Убрать">×</button></span>`).join("") +
-    (attaching ? '<span class="att busy"><span class="live-spin"></span></span>' : "");
+  $("#attachments").innerHTML = pending.map((p, i) => p.doc || p.reading
+    ? `<span class="att doc" title="${escapeHtml(p.name)}">${p.reading ? '<span class="live-spin"></span>' : DOC_ICON}<span><b>${escapeHtml(p.name)}</b><small>${p.reading ? "Читает файл" : docSize(p.doc)}</small></span><button type="button" data-i="${i}" title="Убрать">×</button></span>`
+    : `<span class="att" title="${escapeHtml(p.name || "")}"><img src="${p.src}">${p.times ? `<i>▶ ${fmtClock(p.duration)}</i>` : ""}<button type="button" data-i="${i}" title="Убрать">×</button></span>`).join("") +
+    (attaching > pending.filter(p => p.reading).length ? '<span class="att busy"><span class="live-spin"></span></span>' : "");
   renderVisionHint();
 }
 // the chosen model is blind: say so before the question is sent, not after
 function renderVisionHint() {
-  const box = $("#visionHint"), cur = $("#modelSelect").value, blind = pending.length && modelInfo[cur]?.vision === false;
+  const box = $("#visionHint"), cur = $("#modelSelect").value, blind = pending.some(p => p.src || p.frames?.length) && modelInfo[cur]?.vision === false;
   box.hidden = !blind; if (!blind) return;
   const other = Object.values(modelInfo).filter(m => m.vision && !m.same_as).sort((a, b) => b.size - a.size)[0];
-  box.innerHTML = `<span>Эта модель не видит картинки</span>` + (other
+  box.innerHTML = `<span>${pending.some(p => p.src) ? "Эта модель не видит картинки" : "В документе сканы, а эта модель не видит картинки"}</span>` + (other
     ? `<button type="button" class="small" data-see="${escapeHtml(other.id)}">Переключить на ${escapeHtml(prettyModel(other.id).title)}</button>`
     : `<button type="button" class="small" data-see="">Выбрать модель, которая видит</button>`);
 }
@@ -782,7 +832,7 @@ $("#visionHint").onclick = e => {
   if (!b.dataset.see) return openModelsTab();
   $("#modelSelect").value = b.dataset.see; activateModel(b.dataset.see);
 };
-$("#attachments").onclick = e => { if (e.target.dataset.i) { pending.splice(+e.target.dataset.i, 1); renderAttachments(); } };
+$("#attachments").onclick = e => { if (e.target.dataset.i) { const [p] = pending.splice(+e.target.dataset.i, 1); p.ctl?.abort(); if (p.doc) dropDocument(p.doc); renderAttachments(); } };
 
 // ------------------------------------------------------------------ models
 let modelRetry = 0;

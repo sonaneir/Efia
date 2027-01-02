@@ -43,7 +43,8 @@ async def make(chat, s):
     for m in chat["messages"]:
         if m["role"] in ("user", "assistant") and (m.get("content") or "").strip():
             who = "User" if m["role"] == "user" else "Assistant"
-            talk.append(f"{who}: {m['content'].strip()[:400]}")
+            docs = "".join(f"[{d['name']}] " for d in m.get("documents") or [])
+            talk.append(f"{who}: {docs}{m['content'].strip()[:400]}")
         elif m["role"] == "assistant" and m.get("tool_calls"):
             for tc in m["tool_calls"]:
                 if tc["function"]["name"] in ("generate_image", "generate_video"):
