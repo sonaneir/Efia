@@ -38,7 +38,7 @@ There is no build step: change a file and reload the page (restart for Python fi
 
 ## What happens next
 
-1. If this is your first pull request here, GitHub waits with the checks until the maintainer has read the code.
+1. If this is your first pull request here, GitHub waits with the checks until the maintainer has read the code. Every change is reviewed, the maintainer's own too.
 2. The maintainer opens your change as a separate test copy, merged into the latest `main`, and looks at it: `python tests/try_pr.py <number>`. You can run the same to see it the way they will.
 3. It is merged, or you get a comment about what to change. People receive it with the next release.
 
