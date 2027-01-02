@@ -371,6 +371,8 @@ const D = {
   "Ещё вариант": ["Another one", "Ще варіант", "Otra versión", "Noch eine Variante", "Une autre", "Outra versão", "再来一张"],
   "Оживить": ["Animate", "Оживити", "Animar", "Animieren", "Animer", "Animar", "让它动起来"],
   "Файл удалён": ["File deleted", "Файл видалено", "Archivo eliminado", "Datei gelöscht", "Fichier supprimé", "Arquivo excluído", "文件已删除"],
+  "Язык сменится, когда модель закончит": ["The language changes when the model finishes", "Мова зміниться, коли модель закінчить", "El idioma cambiará cuando el modelo termine", "Die Sprache wechselt, wenn das Modell fertig ist", "La langue changera quand le modèle aura terminé", "O idioma muda quando o modelo terminar", "模型回答完后将切换语言"],
+  "Эта модель сейчас отвечает. Дождитесь конца ответа": ["This model is answering now. Wait for the answer to finish", "Ця модель зараз відповідає. Дочекайтеся кінця відповіді", "Este modelo está respondiendo. Espera a que termine la respuesta", "Dieses Modell antwortet gerade. Warten Sie, bis die Antwort fertig ist", "Ce modèle est en train de répondre. Attendez la fin de la réponse", "Este modelo está respondendo. Aguarde o fim da resposta", "该模型正在回答。请等待回答结束"],
   "Дождитесь конца ответа": ["Wait for the answer to finish", "Дочекайтеся кінця відповіді", "Espera a que termine la respuesta", "Warten Sie, bis die Antwort fertig ist", "Attendez la fin de la réponse", "Aguarde o fim da resposta", "请等待回答结束"],
   "рисует по описанию": ["draws from a description", "малює за описом", "dibuja a partir de una descripción", "zeichnet nach Beschreibung", "dessine d'après une description", "desenha a partir de uma descrição", "根据描述绘制"],
   "короткие ролики до 5 секунд без звука, оживляет картинки": ["short clips up to 5 seconds without sound, animates images", "короткі ролики до 5 секунд без звуку, оживляє картинки", "clips de hasta 5 segundos sin sonido, anima imágenes", "kurze Clips bis 5 Sekunden ohne Ton, animiert Bilder", "clips de 5 secondes maximum sans son, anime les images", "clipes de até 5 segundos sem som, anima imagens", "最长 5 秒的无声短片，可让图片动起来"],
@@ -628,11 +630,11 @@ function startI18n() {
     }
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
-// called after settings load / save: switching language reloads the page once
+// called after settings load / save: switching language reloads the page once (reloadPage in app.js picks the moment)
 function applyLangSetting(pref) {
   const want = pref || "";
   if ((localStorage.getItem("orin.lang") || "") === want) return;
   localStorage.setItem("orin.lang", want);
-  if (detectLang(want) !== LANG) location.reload();
+  reloadPage(detectLang(want) !== LANG);
 }
 startI18n();
