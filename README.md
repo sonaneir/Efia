@@ -32,7 +32,12 @@ It is for people who want a private assistant, want to use the hardware they alr
     <td width="33%" valign="top"><b>Draws, films, speaks</b><br><sub>Pictures, video with sound, speech and dialogues, all computed on your machine.</sub></td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>Skills and MCP</b><br><sub>The same formats as in Claude. Create your own in the app.</sub></td>
+    <td width="33%" valign="top"><b>Remembers you</b><br><sub>Notes your name, work and preferences, and knows them in new chats. Every note can be undone.</sub></td>
+    <td width="33%" valign="top"><b>Learns your tasks</b><br><sub>Ask for a skill in the chat, look over the draft and save it. The format is the same as in Claude.</sub></td>
+    <td width="33%" valign="top"><b>Connects to MCP servers</b><br><sub>Gives the model new tools. Servers made for Claude work too.</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><b>Works with files</b><br><sub>Reads documents you drop in, and writes files to its own folder.</sub></td>
     <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, Efia asks before searching without it.</sub></td>
     <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
   </tr>
@@ -195,6 +200,17 @@ The model notes lasting facts about you, such as your name, work and preferences
 ### Skills
 
 A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Ask the model to make or improve a skill and save the draft with a button, write one in the app, or import a `.zip`. Official skills come with Efia and are read-only: make a copy to change one.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/memory.png" alt="Notes about the person under an answer"></td>
+    <td width="50%"><img src="docs/screenshots/draft.png" alt="A draft of a skill with the changed lines marked"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every note is shown and can be undone</sub></td>
+    <td align="center"><sub>A skill improved in the chat</sub></td>
+  </tr>
+</table>
 
 ### MCP servers
 
