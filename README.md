@@ -135,6 +135,8 @@ The theme is light, dark or the same as in the system. The sidebar hides with `C
 
 Drop in a PDF, a Word file (`.docx`) or a text file and ask about it. The text is taken out on your computer. If a document is too long for the model's context, the chat says how many pages were read, and the model searches and reads the rest when a question needs it. Scanned pages go as pictures to a model marked “sees images”.
 
+<img src="docs/screenshots/document.png" alt="A question about a lease in PDF, answered with page numbers">
+
 ### Pictures and video as input
 
 Drop files into the window, paste them, or press **+**. A video is turned into up to 16 frames with their times, so the model sees what happens but does not hear the sound. This needs a model marked “sees images”. If the chosen one cannot, Efia says so before you send and offers another.

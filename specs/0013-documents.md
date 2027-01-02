@@ -30,7 +30,7 @@ Excel and PowerPoint. Recognising text in scans without a model that sees. Chang
 - [x] C5. Bad files are refused with a clear reason → check: "a bad document is refused with the reason"
 - [x] C6. The document is deleted with its chat or message → check: "a document is deleted with its chat"
 - [ ] C7. Answers about a real contract and a real scan are right → by hand: ask for a fact from the middle of a 100-page PDF and from a scan
-- [ ] C8. Installed from scratch, it works on Windows, Mac and Linux → check: "a document reaches the model"
+- [x] C8. Installed from scratch, it works on Windows, Mac and Linux → check: "a document reaches the model"
 
 ## Plan
 
