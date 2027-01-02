@@ -37,7 +37,7 @@ It is for people who want a private assistant, want to use the hardware they alr
     <td width="33%" valign="top"><b>Connects to MCP servers</b><br><sub>Gives the model new tools. Servers made for Claude work too.</sub></td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>Works with files</b><br><sub>Reads documents you drop in, and writes files to its own folder.</sub></td>
+    <td width="33%" valign="top"><b>Works with files</b><br><sub>Reads and writes files in a folder you choose.</sub></td>
     <td width="33%" valign="top"><b>Built-in Tor</b><br><sub>Hides your address from search services and websites. A shield under the message box shows whether it works. If it does not, Efia asks before searching without it.</sub></td>
     <td width="33%" valign="top"><b>Looks after memory</b><br><sub>Shows RAM and video memory live, frees them when you change the chat or close the app.</sub></td>
   </tr>
