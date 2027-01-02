@@ -240,6 +240,13 @@ def run(c, url, p, data):
     check("deleting a chat stops its answer for good", time.time() - t < 2.5 and c.get(f"/api/chats/{cid}").status_code == 404, time.time() - t)
     check("settings: empty numbers", (lambda s: s["num_ctx"] == 32768 and s["max_tool_rounds"] == 20)(c.post("/api/settings", json={"num_ctx": 0, "max_tool_rounds": 0}).json()))
 
+    # ---- a pull request in a test copy
+    code = ("import os; os.environ['EFIA_TEST'] = 'PR 7'; from app import update; update.state['latest'] = '99.0'; i = update.info(); "
+            "print(i['version'].endswith(' · PR 7') and not i['available'])")
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                       env={**os.environ, "LOCALMIND_DATA": str(data / "pr"), "PYTHONUTF8": "1"})
+    check("a test copy says so and does not update itself", r.stdout.strip() == "True", r.stdout + r.stderr)
+
     # ---- documents
     def put(name, data):
         return c.post("/api/documents", params={"name": name}, content=data)

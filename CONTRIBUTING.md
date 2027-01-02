@@ -36,6 +36,12 @@ There is no build step: change a file and reload the page (restart for Python fi
    After changing the updater, also run `tests/check_update.py`.
 5. Open a pull request. GitHub installs Efia from scratch on Windows, macOS and Linux and runs the same checks. It can be merged when they are green.
 
+## What happens next
+
+1. If this is your first pull request here, GitHub waits with the checks until the maintainer has read the code.
+2. The maintainer opens your change as a separate test copy, merged into the latest `main`, and looks at it: `python tests/try_pr.py <number>`. You can run the same to see it the way they will.
+3. It is merged, or you get a comment about what to change. People receive it with the next release.
+
 ## Rules of the project
 
 - **All three systems.** Nothing may depend on one computer, graphics card, path or user name.

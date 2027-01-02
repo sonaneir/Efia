@@ -1036,6 +1036,9 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
 });
 // ------------------------------------------------------------------ theme, sidebar, updates
 let themeNext = null;  // the browser paints the new theme a moment after the click
+// the button says what it does, also when the theme follows the system
+const themeTitle = () => { $("#themeBtn").title = document.documentElement.dataset.theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"; };
+new MutationObserver(themeTitle).observe(document.documentElement, { attributeFilter: ["data-theme"] }); themeTitle();
 $("#themeBtn").onclick = async () => {
   const root = document.documentElement, next = (themeNext || root.dataset.theme) === "dark" ? "light" : "dark";
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) paintTheme(next);
