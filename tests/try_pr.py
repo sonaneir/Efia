@@ -108,7 +108,7 @@ def main():
     data.mkdir(parents=True, exist_ok=True)
     if not (data / "settings.json").exists():
         (data / "settings.json").write_text(json.dumps(settings()), "utf-8")
-    env = {**os.environ, "LOCALMIND_DATA": str(data), "ORIN_NO_MAINTENANCE": "1", "PYTHONUTF8": "1",
+    env = {**os.environ, "LOCALMIND_DATA": str(data), "ORIN_NO_MAINTENANCE": "1", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1",
            "EFIA_TEST": f"PR {what}" if what.isdigit() else what}
     print("The test copy is open. Close its window to finish." if "--server" not in sys.argv else "Press Ctrl+C to stop.", flush=True)
     try:
