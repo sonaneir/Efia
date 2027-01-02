@@ -188,9 +188,13 @@ Ask “draw…”, “make a video…”, “read this aloud”, “voice a dial
 
 The model decides when to search the web, open a page, or read or write a file in the workspace folder. Each tool can be switched off with a button under the input. Running terminal commands is off by default.
 
+### Memory
+
+The model notes lasting facts about you, such as your name, work and preferences, and uses them in new chats. Every note is shown in the chat with an Undo button, and Settings → Memory lists them all. Passwords, keys and card numbers are not saved. The notes stay in `data/` on your computer; a model by API gets them together with your question.
+
 ### Skills
 
-A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Skills can be created in the app or imported from a `.zip`.
+A skill is a folder with a `SKILL.md` instruction for a typical task, in the same format as Claude's. The model picks a suitable one itself, or you call it with `/`. Ask the model to make or improve a skill and save the draft with a button, write one in the app, or import a `.zip`. Official skills come with Efia and are read-only: make a copy to change one.
 
 ### MCP servers
 
@@ -266,6 +270,8 @@ app/
     agent.py                the loop: model → tools → model again
     builtin_tools.py        search, pages, files, commands
     skills.py               skills
+    official-skills/        skills that come with Efia
+    memory.py               notes about the person between chats
     mcp_manager.py          MCP servers
     titles.py               chat names
   models/                 language models

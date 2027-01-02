@@ -252,6 +252,120 @@ def run(c, url, p, data):
     send(new(), content="x")
     check("the model loads a skill itself", "# Skill: pdf" in seen[-1]["messages"][-1]["content"], seen[-1]["messages"][-1])
 
+    # ---- official skills, updating, drafts
+    api_skills = lambda: {s["name"]: s for s in c.get("/api/skills").json()["skills"]}
+    off = {n for n, s in api_skills().items() if s["official"]}
+    tries = [c.post("/api/skills", json={"name": "web-research", "description": "x", "body": "x", "old_name": "web-research"}),
+             c.delete("/api/skills/web-research"), c.post("/api/skills", json={"name": "web-research", "description": "x", "body": "x"}),
+             c.post("/api/skills/import", json={"filename": "web-research.md", "replace": True, "data": base64.b64encode(b"---\nname: web-research\n---\nx").decode()})]
+    check("official skills cannot be changed or deleted", {"web-research", "skill-creator"} <= off and all(r.status_code == 400 for r in tries)
+          and "web_search" in c.get("/api/skills/web-research").json()["body"], [r.status_code for r in tries])
+    mine = c.post("/api/skills/web-research/copy").json()["name"]
+    c.post("/api/skills", json={"name": mine, "description": "mine", "body": "mine", "old_name": mine})
+    check("a copy of an official skill is the user's own", mine == "web-research-copy" and not api_skills()[mine]["official"] and api_skills()[mine]["description"] == "mine")
+    sent = {"filename": "s.zip", "data": zip_of({"n/SKILL.md": "---\nname: news\ndescription: one\n---\nOne", "n/old.md": "x"})}
+    c.post("/api/skills/import", json=sent)
+    sent["data"] = zip_of({"n/SKILL.md": "---\nname: news\ndescription: two\n---\nTwo", "n/new.md": "x"})
+    asked = c.post("/api/skills/import", json=sent).json()
+    still = api_skills()["news"]["description"]
+    c.post("/api/skills/import", json={**sent, "replace": True})
+    check("a skill is updated with a newer file, after asking", asked == {"exists": "news"} and still == "one" and api_skills()["news"]["description"] == "two"
+          and sorted(p.name for p in (data / "skills/news").iterdir()) == ["SKILL.md", "new.md"] and not list(data.glob("skill-*")), asked)
+
+    def drafted(cid, **args):
+        script.extend([{"tool": "propose_skill", "args": args}, "done"])
+        send(cid, content="make a skill")
+        return [m for m in c.get(f"/api/chats/{cid}").json()["messages"] if m["role"] == "tool"][-1]
+    cid = new()
+    m = drafted(cid, name="Meeting Notes", description="Notes of a meeting", instructions="1. Listen\n2. Write")
+    before = "meeting-notes" in api_skills()
+    r = c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"], "save": True})
+    check("a skill from the chat is saved only by the button", not before and r.json() == {"state": "saved"} and api_skills()["meeting-notes"]["description"] == "Notes of a meeting", r.text)
+    check("the button works once", c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"], "save": True}).status_code == 409)
+    m = drafted(cid, name="meeting-notes", description="Notes of a meeting", instructions="1. Listen\n2. Write briefly")
+    check("changes to a skill are shown line by line", m["draft"]["update"] and ["-", "2. Write"] in m["draft"]["diff"] and ["+", "2. Write briefly"] in m["draft"]["diff"], m)
+    c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"], "save": False})
+    check("a declined change is not saved", "briefly" not in c.get("/api/skills/meeting-notes").json()["body"])
+    m = drafted(cid, name="meeting-notes", description="Notes of a meeting", instructions="Third")
+    c.post("/api/skills", json={"name": "meeting-notes", "description": "x", "body": "by hand", "old_name": "meeting-notes"})
+    r = c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"], "save": True})
+    check("a draft does not overwrite a skill changed since then", r.status_code == 400 and c.get("/api/skills/meeting-notes").json()["body"] == "by hand", r.text)
+    m = drafted(cid, name="web-research", description="x", instructions="x")
+    check("the model cannot change an official skill", m["content"].startswith("Error") and not m.get("draft"), m)
+
+    # an older version kept the official skill in the user's folder
+    settle = lambda: subprocess.run([sys.executable, "-c", "from app.chat import skills; skills.settle()"], cwd=ROOT, check=True,
+                                    env={**os.environ, "LOCALMIND_DATA": str(data), "PYTHONUTF8": "1"})
+    write = lambda n, t: ((data / "skills" / n).mkdir(exist_ok=True), (data / "skills" / n / "SKILL.md").write_text(t, "utf-8"))
+    write("web-research", (ROOT / "app/chat/official-skills/web-research/SKILL.md").read_text("utf-8"))
+    settle()
+    gone = not (data / "skills/web-research").exists()
+    write("web-research", "---\nname: web-research\ndescription: changed by me\n---\nMine")
+    settle()
+    now_ = api_skills()
+    check("an old copy of an official skill: untouched is removed, changed is kept",
+          gone and now_["web-research-copy-2"]["description"] == "changed by me" and now_["web-research-copy-2"]["enabled"] and not now_["web-research"]["enabled"], now_)
+    c.post("/api/skills/web-research/toggle", json={"enabled": True})
+
+    # ---- memory
+    notes = lambda: [x["text"] for x in c.get("/api/memory").json()["items"]]
+    head = lambda: seen[-1]["messages"][0]["content"]
+    cid = new()
+    script.extend([{"tool": "remember", "args": {"facts": ["The user's name is Ann"]}}, "Hi Ann"])
+    send(cid, content="I am Ann")
+    m = [m for m in c.get(f"/api/chats/{cid}").json()["messages"] if m["role"] == "tool"][-1]
+    check("the model remembers a fact, the chat shows it", notes() == ["The user's name is Ann"] and m["memory"][0]["did"] == "added", m)
+    send(cid, content="again")
+    same = head()
+    send(new(), content="x")
+    check("a new chat knows it", "The user's name is Ann" in head())
+    check("noting does not change the beginning of the same chat", "The user's name is Ann" not in same and "remember" in str(seen[-1]["tools"]))
+    num = m["memory"][0]["id"]
+    send(new(), content="Привет, как дела?")
+    check("notes in another language do not change the language of the answer", "[Reply in Russian," in seen[-1]["messages"][-1]["content"])
+    two = new()
+    script.extend([{"tool": "remember", "args": {"facts": ["The user's name is Anna"], "replaces": num}}, "ok"])
+    send(two, content="it is Anna")
+    fixed = notes()
+    m2 = [m for m in c.get(f"/api/chats/{two}").json()["messages"] if m["role"] == "tool"][-1]
+    c.post(f"/api/chats/{two}/note", json={"id": m2["tool_call_id"]})
+    check("a note is corrected, and that can be undone", fixed == ["The user's name is Anna"] and notes() == ["The user's name is Ann"], (fixed, notes()))
+    c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"]})
+    send(cid, content="and now")
+    check("undo takes the note back and the model knows", notes() == [] and any("took this change" in x["content"] for x in seen[-1]["messages"]), notes())
+    script.extend([{"tool": "remember", "args": {"facts": ["Has a cat", "Lives in Rome", "PIN: 1234"]}}, "ok"])
+    send(cid, content="facts")
+    m = [m for m in c.get(f"/api/chats/{cid}").json()["messages"] if m["role"] == "tool"][-1]
+    c.post(f"/api/chats/{cid}/note", json={"id": m["tool_call_id"], "n": 1})
+    check("several facts at once, each can be undone", notes() == ["Has a cat"] and "not saved" in m["content"], (notes(), m))
+    c.delete("/api/memory")
+    bad = ["My password is hunter22", "Почта Олега: пароль qwerty123", "пароль от почты: qwerty", "sk-abcdefghijklmnop1234", "card 4111 1111 1111 1111"]
+    good = ["Uses a password manager", "Phone +49 170 1234567", "Любит короткие ответы"]
+    got = [c.post("/api/memory", json={"text": x}).status_code for x in bad + good]
+    check("passwords, keys and cards are not remembered", got == [400] * 5 + [200] * 3, got)
+    script.extend([{"tool": "remember", "args": {"facts": [bad[0]]}}, "ok"])
+    send(new(), content="x")
+    check("nor when the model tries", "never keeps" in seen[-1]["messages"][-1]["content"] and len(notes()) == 3)
+    first = c.get("/api/memory").json()["items"][0]["id"]
+    c.put(f"/api/memory/{first}", json={"text": "Uses Bitwarden"}); c.delete(f"/api/memory/{first + 1}")
+    check("notes are edited and deleted in the settings", notes() == ["Uses Bitwarden", "Любит короткие ответы"], notes())
+    for x in "abc":
+        c.post("/api/memory", json={"text": x})
+    script.extend([{"tool": "forget", "args": {"number": x["id"]}} for x in c.get("/api/memory").json()["items"]][:3] + ["ok"])
+    send(new(), content="forget Bitwarden")
+    check("one answer cannot wipe the memory", notes() == ["a", "b", "c"], notes())
+    for i in range(40):
+        c.post("/api/memory", json={"text": f"{i} " + "x" * 200})
+    send(new(), content="x")
+    check("the memory stays small", sum(map(len, notes())) <= 4000 and c.post("/api/memory", json={"text": "y" * 200}).status_code == 400)
+    c.post("/api/settings", json={"memory": False})
+    send(new(), content="x")
+    check("switched off: nothing is sent or noted", "xxx" not in head() and "## Memory" not in head() and '"remember"' not in json.dumps(seen[-1]["tools"]))
+    c.post("/api/settings", json={"memory": True}); c.delete("/api/memory")
+    check("everything can be forgotten", notes() == [])
+    (data / "memory.json").write_text("{broken", "utf-8")
+    check("a damaged memory file is kept aside", notes() == [] and len(list(data.glob("memory-damaged-*.json"))) == 1)
+
     # ---- MCP
     check("broken mcp.json is reported", "mcp.json" in (c.get("/api/mcp").json()["error"] or ""))
     (data / "mcp.json").write_text("{}")

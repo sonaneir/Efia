@@ -35,3 +35,5 @@ A spec can be its own pull request, which is best for large ideas: it is cheaper
 | 0008 | [Search that finds, and an honest proxy label](0008-search-and-proxy.md) | done |
 | 0009 | [Mac: the whole window, and faster answers](0009-mac-window-and-speed.md) | accepted |
 | 0010 | [While Tor is not ready](0010-while-tor-is-not-ready.md) | accepted |
+| 0011 | [Memory](0011-memory.md) | accepted |
+| 0012 | [Skills: official ones, drafts and updates](0012-skills-update.md) | done |
